@@ -23,7 +23,18 @@ With `PS2GL_ROOT` the ps2-gl headers come first and the library is linked by ful
 
 The result, `build/raylib_ps2.elf`, runs on PCSX2 or on a real console (uLaunchELF, ps2link).
 
+## Audio
+raudio works through a miniaudio custom backend (`src/platforms/raudio_playstation2.c`)
+that sends 16-bit stereo PCM at 48 kHz to the SPU2 with
+[audsrv](https://github.com/ps2dev/ps2sdk/tree/master/ee/rpc/audsrv).
+`audsrv.irx` is embedded in the library and loaded by `InitAudioDevice()` together
+with `rom0:LIBSD`, so nothing has to be shipped next to the ELF.
+
+The EE kernel does not time slice threads of the same priority: `InitAudioDevice()`
+moves the calling thread from priority 1 to 2 and the audio thread runs at 1.
+It spends most of its time blocked waiting for room in the audsrv buffer.
+
 ## Status
-- Works: 2D shapes, textures, default font, 3D shapes and meshes, gamepads (DualShock 2)
+- Works: 2D shapes, textures, default font, 3D shapes and meshes, gamepads (DualShock 2), audio
 - Video mode comes from gsKit (640x448 NTSC / 640x512 PAL); the size passed to `InitWindow()` is ignored
-- Not available yet: audio, keyboard/mouse, `TakeScreenshot()`, render textures
+- Not available yet: keyboard/mouse, `TakeScreenshot()`, render textures

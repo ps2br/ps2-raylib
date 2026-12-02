@@ -10,7 +10,6 @@ include(JoinPaths)
 # also selects the proper graphics API and version for that platform
 # Produces a variable LIBS_PRIVATE that will be used later
 # <trindadedev>: moved to top to setup the platforms before everything
-#   when PS2 it may disable AUDIO and 3D Models.
 include(LibraryConfigurations)
 
 # Sets build type if not set by now
@@ -46,6 +45,18 @@ set(raylib_sources
 # Only build raudio if it's enabled
 if (NOT DEFINED SUPPORT_MODULE_RAUDIO OR SUPPORT_MODULE_RAUDIO)
     list(APPEND raylib_sources raudio.c)
+
+    # PS2: the audsrv IOP module is embedded in the library
+    if ("${PLATFORM}" STREQUAL "PS2")
+        set(PS2_AUDSRV_IRX "$ENV{PS2SDK}/iop/irx/audsrv.irx")
+        set(PS2_AUDSRV_C "${CMAKE_CURRENT_BINARY_DIR}/audsrv_irx.c")
+        add_custom_command(
+            OUTPUT "${PS2_AUDSRV_C}"
+            COMMAND "$ENV{PS2SDK}/bin/bin2c" "${PS2_AUDSRV_IRX}" "${PS2_AUDSRV_C}" audsrv_irx
+            DEPENDS "${PS2_AUDSRV_IRX}"
+            COMMENT "Embedding audsrv.irx")
+        list(APPEND raylib_sources "${PS2_AUDSRV_C}")
+    endif()
 endif()
 
 # Only build rmodels if it's enabled

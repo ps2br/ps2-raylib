@@ -171,9 +171,20 @@ typedef struct tagBITMAPINFOHEADER {
 // Threading model: Default: [0] COINIT_MULTITHREADED: COM calls objects on any thread (free threading)
 #define MA_COINIT_VALUE  2              // [2] COINIT_APARTMENTTHREADED: Each object has its own thread (apartment model)
 
+#if defined(PLATFORM_PLAYSTATION2)
+    // Only the custom backend (audsrv), no dynamic library loading
+    #define MA_ENABLE_ONLY_SPECIFIC_BACKENDS
+    #define MA_ENABLE_CUSTOM
+    #define MA_NO_RUNTIME_LINKING
+#endif
+
 #define MINIAUDIO_IMPLEMENTATION
 //#define MA_DEBUG_OUTPUT
 #include "external/miniaudio.h"         // Audio device initialization and management
+
+#if defined(PLATFORM_PLAYSTATION2)
+    #include "platforms/raudio_playstation2.c"  // miniaudio custom backend over audsrv
+#endif
 #undef PlaySound                        // Win32 API: windows.h > mmsystem.h defines PlaySound macro
 
 #include <stdlib.h>                     // Required for: malloc(), free()
@@ -468,7 +479,16 @@ void InitAudioDevice(void)
     ma_context_config ctxConfig = ma_context_config_init();
     ma_log_callback_init(OnLog, NULL);
 
+#if defined(PLATFORM_PLAYSTATION2)
+    ctxConfig.custom.onContextInit = ma_context_init__ps2;
+    // The default pthread stack on the PS2 is too small for the miniaudio
+    // audio thread (it keeps conversion buffers on the stack)
+    ctxConfig.threadStackSize = 128*1024;
+    ma_backend backends[] = { ma_backend_custom };
+    ma_result result = ma_context_init(backends, 1, &ctxConfig, &AUDIO.System.context);
+#else
     ma_result result = ma_context_init(NULL, 0, &ctxConfig, &AUDIO.System.context);
+#endif
     if (result != MA_SUCCESS)
     {
         TRACELOG(LOG_WARNING, "AUDIO: Failed to initialize context");

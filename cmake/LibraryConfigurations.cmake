@@ -236,10 +236,8 @@ elseif ("${PLATFORM}" STREQUAL "PS2")
     set(PLATFORM_CPP "PLATFORM_PLAYSTATION2")
     set(GRAPHICS     "GRAPHICS_API_OPENGL_11")
 
-    # Disable AUDIO
-    # TODO: implement raylib Audio with PS2 drivers (audsrv)
-    set(SUPPORT_MODULE_RAUDIO OFF)
-    set(USE_AUDIO OFF)
+    # Audio goes through a miniaudio custom backend over audsrv
+    # (src/platforms/raudio_playstation2.c), the IRX is embedded by src/CMakeLists.txt
 
     # Optional location of ps2gl when it is not installed in $PS2SDK/ports
     # NOTE: ps2sdk-ports already ships ps2dev/ps2gl as libps2gl.a with headers in
@@ -253,7 +251,7 @@ elseif ("${PLATFORM}" STREQUAL "PS2")
         set(PS2GL_LIBRARY ps2gl)
     endif ()
 
-    set(LIBS_PRIVATE ${PS2GL_LIBRARY} gskit_toolkit gskit dmakit pad patches m)
+    set(LIBS_PRIVATE ${PS2GL_LIBRARY} gskit_toolkit gskit dmakit pad audsrv patches atomic m)
 endif ()
 
 if (NOT ${OPENGL_VERSION} MATCHES "OFF")

@@ -1,10 +1,33 @@
 /*******************************************************************************************
 *
-*   raylib on PlayStation 2 - shapes, text, textures, 3D and gamepad input
+*   raylib on PlayStation 2 - shapes, text, textures, 3D, gamepad input and audio
 *
 ********************************************************************************************/
 
 #include "raylib.h"
+
+#include <math.h>
+#include <stdlib.h>
+
+// Generates a sine tone, so the example needs no audio file
+static Sound LoadToneSound(float frequency, float seconds)
+{
+    const int sampleRate = 44100;
+    Wave wave = { 0 };
+    wave.frameCount = (unsigned int)(sampleRate*seconds);
+    wave.sampleRate = sampleRate;
+    wave.sampleSize = 16;
+    wave.channels = 1;
+
+    short *samples = (short *)malloc(wave.frameCount*sizeof(short));
+    for (unsigned int i = 0; i < wave.frameCount; i++)
+        samples[i] = (short)(sinf(2.0f*PI*frequency*i/sampleRate)*12000.0f);
+    wave.data = samples;
+
+    Sound sound = LoadSoundFromWave(wave);
+    UnloadWave(wave);
+    return sound;
+}
 
 int main(void)
 {
@@ -25,6 +48,14 @@ int main(void)
 
     Model model = LoadModelFromMesh(GenMeshCube(1.0f, 1.0f, 1.0f));
 
+    InitAudioDevice();
+    Sound tone = LoadToneSound(440.0f, 0.5f);
+    PlaySound(tone);
+
+    // Becomes true once the first tone has been completely mixed,
+    // which only happens if the audio thread is consuming samples
+    bool toneFinished = false;
+
     float angle = 0.0f;
 
     while (!WindowShouldClose())
@@ -33,6 +64,8 @@ int main(void)
         angle += GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_X)*2.0f;
         if (IsGamepadButtonDown(0, GAMEPAD_BUTTON_LEFT_FACE_LEFT)) angle -= 2.0f;
         if (IsGamepadButtonDown(0, GAMEPAD_BUTTON_LEFT_FACE_RIGHT)) angle += 2.0f;
+        if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN)) PlaySound(tone);
+        if (IsAudioDeviceReady() && !IsSoundPlaying(tone)) toneFinished = true;
 
         // Draw
         BeginDrawing();
@@ -53,9 +86,15 @@ int main(void)
             DrawText("Hello PS2!", 20, 100, 20, DARKGRAY);
             if (IsGamepadButtonDown(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN)) DrawText("X pressed", 20, 130, 20, RED);
 
+            DrawText(IsAudioDeviceReady()? "Audio: ready" : "Audio: not available", 20, 160, 20, DARKGRAY);
+            if (toneFinished) DrawRectangle(560, 380, 60, 40, PURPLE);
+
             DrawFPS(10, 400);
         EndDrawing();
     }
+
+    UnloadSound(tone);
+    CloseAudioDevice();
 
     UnloadModel(model);
     UnloadTexture(texture);

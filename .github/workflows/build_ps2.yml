@@ -110,12 +110,15 @@ jobs:
       - name: Check screenshot
         if: env.PS2_BIOS_KEY != ''
         run: |
-          # RAYWHITE background, red/blue cubes, green circle
+          # RAYWHITE background, red/blue cubes, green circle and the purple
+          # square drawn once the start-up tone has been completely played
+          # (only happens if the audio thread consumes samples in real time)
           python3 ci/check-screenshot.py screenshot.png \
             background=245,245,245:100000 \
             red_cube=230,41,55:20000 \
             blue_cube=0,121,241:8000 \
-            green_circle=0,228,48:2000
+            green_circle=0,228,48:2000 \
+            audio_done=200,122,255:2000
 
       - name: Run sample holding Cross
         if: env.PS2_BIOS_KEY != ''
