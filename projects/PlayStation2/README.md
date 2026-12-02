@@ -51,6 +51,11 @@ The EE kernel does not time slice threads of the same priority: `InitAudioDevice
 moves the calling thread from priority 1 to 2 and the audio thread runs at 1.
 It spends most of its time blocked waiting for room in the audsrv buffer.
 
+## Benchmark
+`raylib_ps2_bench.elf` (`benchmark.c`) runs a few scenes with a fixed load and prints
+`BENCH` lines with the FPS and the EE time per frame (update + drawing until every
+primitive is a GS command). The CI runs it on PCSX2 and puts a table in the run summary.
+
 ## Status
 - Works: 2D shapes, textures, default font, 3D shapes and meshes, gamepads (DualShock 2), audio, files
 - Video mode comes from gsKit (640x448 NTSC / 640x512 PAL); the size passed to `InitWindow()` is ignored

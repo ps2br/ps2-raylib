@@ -16,6 +16,11 @@ add_executable(raylib_ps2 main.c)
 target_link_libraries(raylib_ps2 PRIVATE raylib -ldebug)
 set_target_properties(raylib_ps2 PROPERTIES SUFFIX ".elf")
 
+# Benchmark: logs FPS and EE time per frame of a few fixed scenes
+add_executable(raylib_ps2_bench benchmark.c)
+target_link_libraries(raylib_ps2_bench PRIVATE raylib -ldebug)
+set_target_properties(raylib_ps2_bench PROPERTIES SUFFIX ".elf")
+
 # Files are loaded relative to the ELF location (mass:/..., host:, cdrom0:...)
 add_custom_command(TARGET raylib_ps2 POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory

@@ -58,6 +58,7 @@ jobs:
           name: raylib_ps2
           path: |
             build/raylib_ps2.elf
+            build/raylib_ps2_bench.elf
             build/resources
 
   # Runs the sample on PCSX2 and checks a screenshot.
@@ -129,6 +130,22 @@ jobs:
       - name: Run sample holding Cross
         if: env.PS2_BIOS_KEY != ''
         run: ./ci/run-pcsx2.sh elf/raylib_ps2.elf screenshot_cross.png 25 k
+
+      # FPS (capped by the vsync) and EE time per frame of fixed scenes.
+      # NOTE: PCSX2 timing is close to, not the same as, a real console
+      - name: Benchmark
+        if: env.PS2_BIOS_KEY != ''
+        run: |
+          ./ci/run-pcsx2.sh elf/raylib_ps2_bench.elf screenshot_bench.png 25
+          grep -q "BENCH done" screenshot_bench.log || { echo "benchmark did not finish"; exit 1; }
+          {
+            echo "### PS2 benchmark (PCSX2)"
+            echo ""
+            echo "| Scene | Load | FPS | EE ms/frame (avg) | EE ms/frame (max) |"
+            echo "|---|---|---|---|---|"
+            grep -o "BENCH scene=.*" screenshot_bench.log | sed -E \
+              's/BENCH scene=([^ ]+) load=([^ ]+) frames=[^ ]+ fps=([^ ]+) cpu_avg_ms=([^ ]+) cpu_max_ms=([^ ]+)/| \1 | \2 | \3 | \4 | \5 |/'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Remove BIOS
         if: always() && env.PS2_BIOS_KEY != ''
