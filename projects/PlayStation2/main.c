@@ -1,6 +1,6 @@
 /*******************************************************************************************
 *
-*   raylib on PlayStation 2 - shapes, text, textures, 3D, gamepad input and audio
+*   raylib on PlayStation 2 - shapes, text, textures, 3D, gamepad input, audio and files
 *
 ********************************************************************************************/
 
@@ -48,6 +48,19 @@ int main(void)
 
     Model model = LoadModelFromMesh(GenMeshCube(1.0f, 1.0f, 1.0f));
 
+    // Files are relative to the directory the ELF was loaded from
+    // (mass:/..., cdrom0:\..., mc0:/..., host:...)
+    Texture2D logo = LoadTexture("resources/ps2_logo.png");
+
+    // Write and read back a file next to the ELF
+    bool filesOk = false;
+    if (SaveFileText("raylib_ps2_test.txt", "hello from the PS2"))
+    {
+        char *text = LoadFileText("raylib_ps2_test.txt");
+        filesOk = (text != NULL) && TextIsEqual(text, "hello from the PS2");
+        UnloadFileText(text);
+    }
+
     InitAudioDevice();
     Sound tone = LoadToneSound(440.0f, 0.5f);
     PlaySound(tone);
@@ -82,6 +95,8 @@ int main(void)
             DrawCircle(200, 200, 30, GREEN);
             DrawLine(0, 0, 100, 100, BLACK);
             DrawTexture(texture, 300, 10, WHITE);
+            DrawTexture(logo, 560, 10, WHITE);
+            if (filesOk) DrawRectangle(560, 80, 60, 20, LIME);
 
             DrawText("Hello PS2!", 20, 100, 20, DARKGRAY);
             if (IsGamepadButtonDown(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN)) DrawText("X pressed", 20, 130, 20, RED);
@@ -96,6 +111,7 @@ int main(void)
     UnloadSound(tone);
     CloseAudioDevice();
 
+    UnloadTexture(logo);
     UnloadModel(model);
     UnloadTexture(texture);
     CloseWindow();

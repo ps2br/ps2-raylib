@@ -237,7 +237,9 @@ elseif ("${PLATFORM}" STREQUAL "PS2")
     set(GRAPHICS     "GRAPHICS_API_OPENGL_11")
 
     # Audio goes through a miniaudio custom backend over audsrv
-    # (src/platforms/raudio_playstation2.c), the IRX is embedded by src/CMakeLists.txt
+    # (src/platforms/raudio_playstation2.c)
+    # IOP modules (files, pads, audio) come from ps2_drivers (ps2sdk-ports),
+    # which embeds the IRX images
 
     # Optional location of ps2gl when it is not installed in $PS2SDK/ports
     # NOTE: ps2sdk-ports already ships ps2dev/ps2gl as libps2gl.a with headers in
@@ -251,7 +253,7 @@ elseif ("${PLATFORM}" STREQUAL "PS2")
         set(PS2GL_LIBRARY ps2gl)
     endif ()
 
-    set(LIBS_PRIVATE ${PS2GL_LIBRARY} gskit_toolkit gskit dmakit pad audsrv patches atomic m)
+    set(LIBS_PRIVATE ${PS2GL_LIBRARY} gskit_toolkit gskit dmakit ps2_drivers fileXio mc cdvd mtap pad audsrv poweroff patches atomic m)
 endif ()
 
 if (NOT ${OPENGL_VERSION} MATCHES "OFF")

@@ -15,3 +15,8 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../.. raylib)
 add_executable(raylib_ps2 main.c)
 target_link_libraries(raylib_ps2 PRIVATE raylib -ldebug)
 set_target_properties(raylib_ps2 PROPERTIES SUFFIX ".elf")
+
+# Files are loaded relative to the ELF location (mass:/..., host:, cdrom0:...)
+add_custom_command(TARGET raylib_ps2 POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${CMAKE_CURRENT_SOURCE_DIR}/resources $<TARGET_FILE_DIR:raylib_ps2>/resources)

@@ -10,55 +10,23 @@
 *   NOTE: included by raudio.c after miniaudio.h when PLATFORM_PLAYSTATION2 is defined
 *
 *   DEPENDENCIES:
-*       - rom0:LIBSD (BIOS) and audsrv.irx (embedded, see src/CMakeLists.txt)
+*       - ps2_drivers (ps2sdk-ports): loads libsd.irx and audsrv.irx
 *       - libaudsrv
 *
 **********************************************************************************************/
 
 #include <kernel.h>
-#include <sifrpc.h>
-#include <loadfile.h>
 #include <audsrv.h>
-#include <sbv_patches.h>
 
-// audsrv.irx embedded with ps2sdk bin2c at build time
-extern unsigned char audsrv_irx[];
-extern unsigned int size_audsrv_irx;
+#include <ps2_audio_driver.h>     // ps2_drivers (ps2sdk-ports): libsd.irx + audsrv.irx
 
 #define PS2_AUDIO_SAMPLE_RATE   48000   // SPU2 native rate, no resampling inside audsrv
 #define PS2_AUDIO_CHANNELS      2
 #define PS2_AUDIO_PERIOD_FRAMES 512     // ~10.7 ms per period
 #define PS2_AUDIO_PERIODS       3
 
-static bool ps2AudioModulesLoaded = false;
 static int ps2MainThreadPriority = -1;   // priority of the thread that created the context
 static int ps2AudioThreadId = -1;
-
-static ma_result ma_ps2_load_modules(ma_context *pContext)
-{
-    if (ps2AudioModulesLoaded) return MA_SUCCESS;
-
-    SifInitRpc(0);
-
-    if (SifLoadModule("rom0:LIBSD", 0, NULL) < 0)
-    {
-        ma_log_post(ma_context_get_log(pContext), MA_LOG_LEVEL_ERROR, "PS2: Failed to load rom0:LIBSD");
-        return MA_FAILED_TO_INIT_BACKEND;
-    }
-
-    // The BIOS LOADFILE can't load modules from EE memory without this patch
-    sbv_patch_enable_lmb();
-
-    int ret = 0;
-    if ((SifExecModuleBuffer(audsrv_irx, size_audsrv_irx, 0, NULL, &ret) < 0) || (ret == 1))
-    {
-        ma_log_post(ma_context_get_log(pContext), MA_LOG_LEVEL_ERROR, "PS2: Failed to load audsrv.irx");
-        return MA_FAILED_TO_INIT_BACKEND;
-    }
-
-    ps2AudioModulesLoaded = true;
-    return MA_SUCCESS;
-}
 
 static void ma_ps2_fill_device_info(ma_device_info *pInfo)
 {
@@ -172,7 +140,7 @@ static ma_result ma_device_write__ps2(ma_device *pDevice, const void *pFrames, m
 static ma_result ma_context_uninit__ps2(ma_context *pContext)
 {
     (void)pContext;
-    audsrv_quit();
+    deinit_audio_driver();
     return MA_SUCCESS;
 }
 
@@ -193,12 +161,10 @@ static ma_result ma_context_init__ps2(ma_context *pContext, const ma_context_con
         }
     }
 
-    ma_result result = ma_ps2_load_modules(pContext);
-    if (result != MA_SUCCESS) return result;
-
-    if (audsrv_init() != 0)
+    // Loads libsd.irx and audsrv.irx (embedded in ps2_drivers) and calls audsrv_init()
+    if (init_audio_driver() < 0)
     {
-        ma_log_postf(ma_context_get_log(pContext), MA_LOG_LEVEL_ERROR, "PS2: audsrv_init failed: %s", audsrv_get_error_string());
+        ma_log_post(ma_context_get_log(pContext), MA_LOG_LEVEL_ERROR, "PS2: Failed to initialize the audio driver (libsd/audsrv)");
         return MA_FAILED_TO_INIT_BACKEND;
     }
 

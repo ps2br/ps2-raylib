@@ -56,7 +56,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: raylib_ps2
-          path: build/raylib_ps2.elf
+          path: |
+            build/raylib_ps2.elf
+            build/resources
 
   # Runs the sample on PCSX2 and checks a screenshot.
   # The BIOS is stored encrypted (ci/ps2-bios.bin.gpg), the key is the
@@ -112,13 +114,17 @@ jobs:
         run: |
           # RAYWHITE background, red/blue cubes, green circle and the purple
           # square drawn once the start-up tone has been completely played
-          # (only happens if the audio thread consumes samples in real time)
+          # (only happens if the audio thread consumes samples in real time),
+          # resources/ps2_logo.png loaded from host: and the lime bar drawn when
+          # a text file written next to the ELF is read back
           python3 ci/check-screenshot.py screenshot.png \
             background=245,245,245:100000 \
             red_cube=230,41,55:20000 \
             blue_cube=0,121,241:8000 \
             green_circle=0,228,48:2000 \
-            audio_done=200,122,255:2000
+            audio_done=200,122,255:2000 \
+            png_from_file=0,170,170:2000 \
+            file_write_read=0,158,47:800
 
       - name: Run sample holding Cross
         if: env.PS2_BIOS_KEY != ''

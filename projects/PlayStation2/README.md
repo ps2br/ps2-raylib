@@ -7,6 +7,7 @@
 - [ps2dev](https://github.com/ps2dev/ps2dev) toolchain (`PS2DEV`/`PS2SDK` set)
 - [ps2br/ps2-gl](https://github.com/ps2br/ps2-gl) installed
 - [ps2br/ps2-kit](https://github.com/ps2br/ps2-kit) for the CMake toolchain file
+- ps2sdk-ports with `ps2_drivers` (included in the ps2dev toolchain/docker image)
 
 ## Build
 ```sh
@@ -23,18 +24,34 @@ With `PS2GL_ROOT` the ps2-gl headers come first and the library is linked by ful
 
 The result, `build/raylib_ps2.elf`, runs on PCSX2 or on a real console (uLaunchELF, ps2link).
 
+## Files
+raylib file functions work with the PS2 devices through fileXio. The IOP modules
+come from [ps2_drivers](https://github.com/fjtrujy/ps2_drivers) (ps2sdk-ports) and are
+loaded by `InitWindow()` after an IOP reset:
+
+| Device | Path | Notes |
+|---|---|---|
+| USB drive | `mass:/...` | when the ELF is started from it, `InitWindow()` waits up to 5 s for the drive |
+| Memory cards | `mc0:/...`, `mc1:/...` | |
+| CD/DVD | `cdrom0:\...` | |
+| PC (ps2link, PCSX2 with Host filesystem) | `host:...` | |
+
+The working directory is the folder of the ELF, so relative paths such as
+`resources/ps2_logo.png` work wherever the game is started from: copy `resources/`
+next to the ELF (the build does it into the build folder).
+
 ## Audio
 raudio works through a miniaudio custom backend (`src/platforms/raudio_playstation2.c`)
 that sends 16-bit stereo PCM at 48 kHz to the SPU2 with
 [audsrv](https://github.com/ps2dev/ps2sdk/tree/master/ee/rpc/audsrv).
-`audsrv.irx` is embedded in the library and loaded by `InitAudioDevice()` together
-with `rom0:LIBSD`, so nothing has to be shipped next to the ELF.
+`libsd.irx` and `audsrv.irx` come embedded in ps2_drivers and are loaded by
+`InitAudioDevice()`, so no module has to be shipped next to the ELF.
 
 The EE kernel does not time slice threads of the same priority: `InitAudioDevice()`
 moves the calling thread from priority 1 to 2 and the audio thread runs at 1.
 It spends most of its time blocked waiting for room in the audsrv buffer.
 
 ## Status
-- Works: 2D shapes, textures, default font, 3D shapes and meshes, gamepads (DualShock 2), audio
+- Works: 2D shapes, textures, default font, 3D shapes and meshes, gamepads (DualShock 2), audio, files
 - Video mode comes from gsKit (640x448 NTSC / 640x512 PAL); the size passed to `InitWindow()` is ignored
 - Not available yet: keyboard/mouse, `TakeScreenshot()`, render textures

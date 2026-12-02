@@ -39,8 +39,17 @@
 
 #include <kernel.h>
 #include <sifrpc.h>
-#include <loadfile.h>
+#include <iopcontrol.h>
+#include <sbv_patches.h>
 #include <libpad.h>
+
+#include <ps2_filesystem_driver.h>      // ps2_drivers (ps2sdk-ports): IOP modules for files
+#include <ps2_memcard_driver.h>
+#include <ps2_sio2man_driver.h>
+#include <ps2_fileXio_driver.h>
+#include <ps2_usb_driver.h>
+#include <ps2_cdfs_driver.h>
+#include <ps2_joystick_driver.h>        // ps2_drivers: sio2man + padman
 
 #include <ps2gl/context.h>
 #include <ps2gl/render.h>
@@ -76,6 +85,7 @@ static char padBuffers[PS2_MAX_PADS][256] __attribute__((aligned(64)));
 int InitPlatform(void);                 // Initialize platform (graphics, inputs and more)
 void ClosePlatform(void);               // Close platform
 
+static void InitIop(void);              // Reset the IOP and load the filesystem modules
 static void InitGamepads(void);         // Load IOP modules and open the pad ports
 static void PollGamepads(void);         // Read the pads state into CORE.Input.Gamepad
 
@@ -416,6 +426,11 @@ void PollInputEvents(void)
 // Initialize platform: graphics, inputs and more
 int InitPlatform(void)
 {
+    // Initialize IOP modules: files (mass:, cdrom0:, mc0:, host:, hdd0:)
+    //----------------------------------------------------------------------------
+    InitIop();
+    //----------------------------------------------------------------------------
+
     // Initialize graphics device: gsKit + ps2gl
     //----------------------------------------------------------------------------
     platform.renderer = PS2GL_InitGSKitRenderer();
@@ -482,35 +497,67 @@ void ClosePlatform(void)
     if (platform.padsReady)
     {
         for (int port = 0; port < PS2_MAX_PADS; port++) padPortClose(port, 0);
-        padEnd();
+        deinit_joystick_driver(false);
         platform.padsReady = false;
     }
+
+    deinit_cdfs_driver();
+    deinit_usb_driver(true);
+    deinit_memcard_driver(false);
+    deinit_fileXio_driver();
 
     // Releases ps2gl textures and the gsKit renderer
     PS2GL_Shutdown();
     platform.renderer = NULL;
 }
 
+// Reset the IOP and load the filesystem modules with ps2_drivers
+// NOTE: the reset drops the modules left by the loader (uLaunchELF, ps2link...),
+// they could conflict with the ones loaded here. The IOP modules of every raylib
+// subsystem (files, pads and audio) are loaded through ps2_drivers
+static void InitIop(void)
+{
+    SifInitRpc(0);
+    while (!SifIopReset("", 0)) { }
+    while (!SifIopSync()) { }
+    SifInitRpc(0);
+
+    // Needed to load modules from EE memory (the embedded IRX) with the BIOS LOADFILE
+    sbv_patch_enable_lmb();
+    sbv_patch_disable_prefix_check();
+
+    // fileXio (used by every filesystem driver), memory cards and pads need sio2man
+    // NOTE: the drivers are loaded one by one instead of init_ps2_filesystem_driver(),
+    // which waits several seconds for USB/HDD devices that may not be connected
+    if (init_sio2man_driver() < 0) TRACELOG(LOG_WARNING, "IOP: Failed to load sio2man");
+    if (init_fileXio_driver() < 0) TRACELOG(LOG_WARNING, "IOP: Failed to load fileXio, files not available");
+    if (init_memcard_driver(false) < 0) TRACELOG(LOG_WARNING, "IOP: Failed to load the memory card driver (mc0:, mc1:)");
+    if (init_usb_driver(true) < 0) TRACELOG(LOG_WARNING, "IOP: Failed to load the USB mass storage driver (mass:)");
+    if (init_cdfs_driver() < 0) TRACELOG(LOG_WARNING, "IOP: Failed to load the CD/DVD driver (cdrom0:)");
+
+    // The working directory is the folder of the ELF (set by the ps2sdk crt0 from argv[0])
+    char cwd[256] = { 0 };
+    if (getcwd(cwd, sizeof(cwd)) != NULL)
+    {
+        // USB devices take a moment to be ready: when the ELF comes from a USB drive
+        // its files are needed right away, so wait for it (up to 5 seconds)
+        if (strncmp(cwd, "mass", 4) == 0)
+        {
+            for (int i = 0; (i < 50) && !DirectoryExists(cwd); i++) usleep(100000);
+            if (!DirectoryExists(cwd)) TRACELOG(LOG_WARNING, "FILEIO: USB device not ready: %s", cwd);
+        }
+
+        TRACELOG(LOG_INFO, "FILEIO: Working directory: %s", cwd);
+    }
+}
+
 // Load the IOP modules required by libpad and open both controller ports
 static void InitGamepads(void)
 {
-    SifInitRpc(0);
-
-    if (SifLoadModule("rom0:SIO2MAN", 0, NULL) < 0)
+    // sio2man.irx + padman.irx, it also initializes libpad
+    if (init_joystick_driver(true) < 0)
     {
-        TRACELOG(LOG_WARNING, "GAMEPAD: Failed to load rom0:SIO2MAN, gamepads disabled");
-        return;
-    }
-
-    if (SifLoadModule("rom0:PADMAN", 0, NULL) < 0)
-    {
-        TRACELOG(LOG_WARNING, "GAMEPAD: Failed to load rom0:PADMAN, gamepads disabled");
-        return;
-    }
-
-    if (padInit(0) != 1)
-    {
-        TRACELOG(LOG_WARNING, "GAMEPAD: Failed to initialize libpad, gamepads disabled");
+        TRACELOG(LOG_WARNING, "GAMEPAD: Failed to load the pad modules, gamepads disabled");
         return;
     }
 
