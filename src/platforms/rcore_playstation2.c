@@ -564,9 +564,8 @@ static void PollGamepads(void)
     {
         int state = padGetState(port, 0);
 
-        if ((state != PAD_STATE_STABLE) && (state != PAD_STATE_FINDCTP1))
+        if (state == PAD_STATE_DISCONN)
         {
-            // Disconnected or still negotiating with the controller
             if (CORE.Input.Gamepad.ready[port]) TRACELOG(LOG_INFO, "GAMEPAD: [PORT %i] Disconnected", port);
 
             CORE.Input.Gamepad.ready[port] = false;
@@ -575,6 +574,10 @@ static void PollGamepads(void)
             for (int a = 0; a < MAX_GAMEPAD_AXES; a++) CORE.Input.Gamepad.axisState[port][a] = 0.0f;
             continue;
         }
+
+        // Still negotiating with the controller or executing a command (i.e. the mode change below):
+        // keep the previous state, the request must not be sent again or the pad keeps reconfiguring
+        if ((state != PAD_STATE_STABLE) && (state != PAD_STATE_FINDCTP1)) continue;
 
         if (!CORE.Input.Gamepad.ready[port])
         {
@@ -587,7 +590,11 @@ static void PollGamepads(void)
         // Switch DualShock controllers to analog mode once, so the sticks report values
         if (!platform.analogRequested[port] && (state == PAD_STATE_STABLE))
         {
-            if (padInfoMode(port, 0, PAD_MODECURID, 0) != 0) padSetMainMode(port, 0, PAD_MMODE_DUALSHOCK, PAD_MMODE_LOCK);
+            // Only controllers that list modes support switching (DualShock), and only if not already analog
+            bool hasModes = padInfoMode(port, 0, PAD_MODETABLE, -1) > 0;
+            bool isAnalog = padInfoMode(port, 0, PAD_MODECURID, 0) == PAD_TYPE_DUALSHOCK;
+
+            if (hasModes && !isAnalog) padSetMainMode(port, 0, PAD_MMODE_DUALSHOCK, PAD_MMODE_LOCK);
             platform.analogRequested[port] = true;
         }
 
