@@ -50,6 +50,10 @@
 #include <ps2_usb_driver.h>
 #include <ps2_cdfs_driver.h>
 #include <ps2_joystick_driver.h>        // ps2_drivers: sio2man + padman
+#include <ps2_keyboard_driver.h>        // ps2_drivers: ps2kbd (USB keyboard)
+#include <ps2_mouse_driver.h>           // ps2_drivers: ps2mouse (USB mouse)
+#include <libkbd.h>
+#include <libmouse.h>
 
 #include <ps2gl/context.h>
 #include <ps2gl/render.h>
@@ -67,6 +71,8 @@ typedef struct {
     PS2GL_Renderer *renderer;           // ps2gl renderer (gsKit)
     bool padsReady;                     // IOP pad modules loaded and libpad initialized
     bool analogRequested[PS2_MAX_PADS]; // DualShock mode already requested for the port
+    bool keyboardReady;                 // ps2kbd loaded (USB keyboard)
+    bool mouseReady;                    // ps2mouse loaded (USB mouse)
 } PlatformData;
 
 //----------------------------------------------------------------------------------
@@ -88,6 +94,9 @@ void ClosePlatform(void);               // Close platform
 static void InitIop(void);              // Reset the IOP and load the filesystem modules
 static void InitGamepads(void);         // Load IOP modules and open the pad ports
 static void PollGamepads(void);         // Read the pads state into CORE.Input.Gamepad
+static void InitKeyboardMouse(void);    // Load the USB keyboard and mouse modules
+static void PollKeyboard(void);         // Read the USB keyboard keys into CORE.Input.Keyboard
+static void PollMouse(void);            // Read the USB mouse into CORE.Input.Mouse
 
 //----------------------------------------------------------------------------------
 // Module Functions Definition: Window and Graphics Device
@@ -409,6 +418,16 @@ void PollInputEvents(void)
     // Register previous mouse/touch states
     CORE.Input.Mouse.previousPosition = CORE.Input.Mouse.currentPosition;
     for (int i = 0; i < MAX_TOUCH_POINTS; i++) CORE.Input.Touch.previousTouchState[i] = CORE.Input.Touch.currentTouchState[i];
+    for (int i = 0; i < MAX_MOUSE_BUTTONS; i++) CORE.Input.Mouse.previousButtonState[i] = CORE.Input.Mouse.currentButtonState[i];
+    CORE.Input.Mouse.previousWheelMove = CORE.Input.Mouse.currentWheelMove;
+    CORE.Input.Mouse.currentWheelMove = (Vector2){ 0.0f, 0.0f };
+
+    // Register previous keys states
+    for (int i = 0; i < MAX_KEYBOARD_KEYS; i++)
+    {
+        CORE.Input.Keyboard.previousKeyState[i] = CORE.Input.Keyboard.currentKeyState[i];
+        CORE.Input.Keyboard.keyRepeatInFrame[i] = 0;
+    }
 
     // Register previous gamepad states
     for (int i = 0; i < MAX_GAMEPADS; i++)
@@ -417,6 +436,8 @@ void PollInputEvents(void)
     }
 
     PollGamepads();
+    PollKeyboard();
+    PollMouse();
 }
 
 //----------------------------------------------------------------------------------
@@ -474,6 +495,7 @@ int InitPlatform(void)
     // Initialize input events system
     //----------------------------------------------------------------------------
     InitGamepads();
+    InitKeyboardMouse();
     //----------------------------------------------------------------------------
 
     // Initialize timing system
@@ -500,6 +522,10 @@ void ClosePlatform(void)
         deinit_joystick_driver(false);
         platform.padsReady = false;
     }
+
+    if (platform.keyboardReady) deinit_keyboard_driver(false);
+    if (platform.mouseReady) deinit_mouse_driver(false);
+    platform.keyboardReady = platform.mouseReady = false;
 
     deinit_cdfs_driver();
     deinit_usb_driver(true);
@@ -680,3 +706,168 @@ static void PollGamepads(void)
 }
 
 // EOF
+
+// USB keyboard and mouse (ps2kbd.irx/ps2mouse.irx on top of usbd.irx, loaded with the USB
+// mass storage driver). Devices can be plugged in at any time
+static void InitKeyboardMouse(void)
+{
+    if (init_keyboard_driver(false) >= 0)
+    {
+        // Raw mode: key down/up events with USB HID key codes
+        PS2KbdSetReadmode(PS2KBD_READMODE_RAW);
+        PS2KbdSetBlockingMode(PS2KBD_NONBLOCKING);
+        platform.keyboardReady = true;
+        TRACELOG(LOG_INFO, "KEYBOARD: USB keyboard driver initialized successfully");
+    }
+    else TRACELOG(LOG_WARNING, "KEYBOARD: Failed to load the USB keyboard driver");
+
+    if (init_mouse_driver(false) >= 0)
+    {
+        PS2MouseSetReadMode(PS2MOUSE_READMODE_DIFF);
+        platform.mouseReady = true;
+        CORE.Input.Mouse.currentPosition = (Vector2){ CORE.Window.screen.width/2.0f, CORE.Window.screen.height/2.0f };
+        CORE.Input.Mouse.previousPosition = CORE.Input.Mouse.currentPosition;
+        TRACELOG(LOG_INFO, "MOUSE: USB mouse driver initialized successfully");
+    }
+    else TRACELOG(LOG_WARNING, "MOUSE: Failed to load the USB mouse driver");
+}
+
+// USB HID key code (usage page 0x07) to raylib key
+static int HidToKey(unsigned char code)
+{
+    static const unsigned short keys[] = {
+        [0x28] = KEY_ENTER, [0x29] = KEY_ESCAPE, [0x2A] = KEY_BACKSPACE, [0x2B] = KEY_TAB,
+        [0x2C] = KEY_SPACE, [0x2D] = KEY_MINUS, [0x2E] = KEY_EQUAL, [0x2F] = KEY_LEFT_BRACKET,
+        [0x30] = KEY_RIGHT_BRACKET, [0x31] = KEY_BACKSLASH, [0x32] = KEY_BACKSLASH, [0x33] = KEY_SEMICOLON,
+        [0x34] = KEY_APOSTROPHE, [0x35] = KEY_GRAVE, [0x36] = KEY_COMMA, [0x37] = KEY_PERIOD,
+        [0x38] = KEY_SLASH, [0x39] = KEY_CAPS_LOCK, [0x46] = KEY_PRINT_SCREEN, [0x47] = KEY_SCROLL_LOCK,
+        [0x48] = KEY_PAUSE, [0x49] = KEY_INSERT, [0x4A] = KEY_HOME, [0x4B] = KEY_PAGE_UP,
+        [0x4C] = KEY_DELETE, [0x4D] = KEY_END, [0x4E] = KEY_PAGE_DOWN, [0x4F] = KEY_RIGHT,
+        [0x50] = KEY_LEFT, [0x51] = KEY_DOWN, [0x52] = KEY_UP, [0x53] = KEY_NUM_LOCK,
+        [0x54] = KEY_KP_DIVIDE, [0x55] = KEY_KP_MULTIPLY, [0x56] = KEY_KP_SUBTRACT, [0x57] = KEY_KP_ADD,
+        [0x58] = KEY_KP_ENTER, [0x62] = KEY_KP_0, [0x63] = KEY_KP_DECIMAL, [0x65] = KEY_KB_MENU,
+        [0x67] = KEY_KP_EQUAL,
+    };
+
+    if ((code >= 0x04) && (code <= 0x1D)) return KEY_A + (code - 0x04);
+    if ((code >= 0x1E) && (code <= 0x26)) return KEY_ONE + (code - 0x1E);
+    if (code == 0x27) return KEY_ZERO;
+    if ((code >= 0x3A) && (code <= 0x45)) return KEY_F1 + (code - 0x3A);
+    if ((code >= 0x59) && (code <= 0x61)) return KEY_KP_1 + (code - 0x59);
+    if ((code >= 0xE0) && (code <= 0xE7))
+    {
+        static const unsigned short modifiers[8] = {
+            KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_LEFT_ALT, KEY_LEFT_SUPER,
+            KEY_RIGHT_CONTROL, KEY_RIGHT_SHIFT, KEY_RIGHT_ALT, KEY_RIGHT_SUPER };
+        return modifiers[code - 0xE0];
+    }
+    if (code < (sizeof(keys)/sizeof(keys[0]))) return keys[code];
+
+    return KEY_NULL;
+}
+
+// Character typed with a key (US layout), 0 for none
+static int KeyToChar(int key)
+{
+    bool shift = CORE.Input.Keyboard.currentKeyState[KEY_LEFT_SHIFT] || CORE.Input.Keyboard.currentKeyState[KEY_RIGHT_SHIFT];
+    bool ctrl = CORE.Input.Keyboard.currentKeyState[KEY_LEFT_CONTROL] || CORE.Input.Keyboard.currentKeyState[KEY_RIGHT_CONTROL];
+    static bool capsLock = false;
+
+    if (key == KEY_CAPS_LOCK) { capsLock = !capsLock; return 0; }
+    if (ctrl) return 0;
+
+    if ((key >= KEY_A) && (key <= KEY_Z)) return ((shift != capsLock)? 'A' : 'a') + (key - KEY_A);
+    if ((key >= KEY_KP_0) && (key <= KEY_KP_9)) return '0' + (key - KEY_KP_0);
+
+    static const char *plain = "0123456789", *shifted = ")!@#$%^&*(";
+    if ((key >= KEY_ZERO) && (key <= KEY_NINE)) return shift? shifted[key - KEY_ZERO] : plain[key - KEY_ZERO];
+
+    switch (key)
+    {
+        case KEY_SPACE: return ' ';
+        case KEY_MINUS: return shift? '_' : '-';
+        case KEY_EQUAL: return shift? '+' : '=';
+        case KEY_LEFT_BRACKET: return shift? '{' : '[';
+        case KEY_RIGHT_BRACKET: return shift? '}' : ']';
+        case KEY_BACKSLASH: return shift? '|' : '\\';
+        case KEY_SEMICOLON: return shift? ':' : ';';
+        case KEY_APOSTROPHE: return shift? '"' : '\'';
+        case KEY_GRAVE: return shift? '~' : '`';
+        case KEY_COMMA: return shift? '<' : ',';
+        case KEY_PERIOD: return shift? '>' : '.';
+        case KEY_SLASH: return shift? '?' : '/';
+        case KEY_KP_DIVIDE: return '/';
+        case KEY_KP_MULTIPLY: return '*';
+        case KEY_KP_SUBTRACT: return '-';
+        case KEY_KP_ADD: return '+';
+        case KEY_KP_DECIMAL: return '.';
+        default: break;
+    }
+
+    return 0;
+}
+
+// Key down/up events since the last frame
+static void PollKeyboard(void)
+{
+    if (!platform.keyboardReady) return;
+
+    PS2KbdRawKey event;
+    while (PS2KbdReadRaw(&event) > 0)
+    {
+        int key = HidToKey(event.key);
+        if (key == KEY_NULL) continue;
+
+        if (event.state == PS2KBD_RAWKEY_DOWN)
+        {
+            // Held keys are repeated by ps2kbd: a key already down is a repeat
+            if (CORE.Input.Keyboard.currentKeyState[key]) CORE.Input.Keyboard.keyRepeatInFrame[key] = 1;
+            CORE.Input.Keyboard.currentKeyState[key] = 1;
+
+            if (CORE.Input.Keyboard.keyPressedQueueCount < MAX_KEY_PRESSED_QUEUE)
+            {
+                CORE.Input.Keyboard.keyPressedQueue[CORE.Input.Keyboard.keyPressedQueueCount++] = key;
+            }
+
+            int ch = KeyToChar(key);
+            if ((ch != 0) && (CORE.Input.Keyboard.charPressedQueueCount < MAX_CHAR_PRESSED_QUEUE))
+            {
+                CORE.Input.Keyboard.charPressedQueue[CORE.Input.Keyboard.charPressedQueueCount++] = ch;
+            }
+
+            if (key == CORE.Input.Keyboard.exitKey) CORE.Window.shouldClose = true;
+        }
+        else if (event.state == PS2KBD_RAWKEY_UP) CORE.Input.Keyboard.currentKeyState[key] = 0;
+    }
+}
+
+// Mouse movement, buttons and wheel since the last frame
+static void PollMouse(void)
+{
+    if (!platform.mouseReady) return;
+
+    PS2MouseData data = { 0 };
+    if (PS2MouseRead(&data) <= 0) return;
+
+    if (!CORE.Input.Mouse.cursorLocked)
+    {
+        Vector2 *position = &CORE.Input.Mouse.currentPosition;
+        position->x += (float)data.x;
+        position->y += (float)data.y;
+        if (position->x < 0.0f) position->x = 0.0f;
+        if (position->y < 0.0f) position->y = 0.0f;
+        if (position->x > (float)(CORE.Window.screen.width - 1)) position->x = (float)(CORE.Window.screen.width - 1);
+        if (position->y > (float)(CORE.Window.screen.height - 1)) position->y = (float)(CORE.Window.screen.height - 1);
+    }
+    else
+    {
+        // Disabled cursor: the position keeps moving (relative mode, e.g. 3D cameras)
+        CORE.Input.Mouse.currentPosition.x += (float)data.x;
+        CORE.Input.Mouse.currentPosition.y += (float)data.y;
+    }
+
+    CORE.Input.Mouse.currentButtonState[MOUSE_BUTTON_LEFT] = (data.buttons & PS2MOUSE_BTN1)? 1 : 0;
+    CORE.Input.Mouse.currentButtonState[MOUSE_BUTTON_RIGHT] = (data.buttons & PS2MOUSE_BTN2)? 1 : 0;
+    CORE.Input.Mouse.currentButtonState[MOUSE_BUTTON_MIDDLE] = (data.buttons & PS2MOUSE_BTN3)? 1 : 0;
+    CORE.Input.Mouse.currentWheelMove.y = (float)data.wheel;
+}

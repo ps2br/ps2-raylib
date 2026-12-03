@@ -139,11 +139,22 @@ is drawn first, so it stalls the frame: take screenshots, don't read the screen 
 where the ELF was started). Colors drawn with a texture (raylib shapes use the font texture)
 can be 1 off: the GS computes texel * color / 128.
 
+## Keyboard and mouse
+USB keyboards and mice work through the PS2SDK `ps2kbd`/`ps2mouse` drivers (loaded by
+`InitWindow()`; the libraries are `kbd` and `mouse`). The raylib keyboard and mouse functions
+(`IsKeyDown()`, `GetCharPressed()`, `GetMousePosition()`, `IsMouseButtonDown()`,
+`GetMouseWheelMove()`...) work as on the desktop.
+- Keys come as USB HID codes and are mapped to raylib `KEY_*`; `GetCharPressed()` uses the US layout
+  (Shift and Caps Lock work)
+- The mouse gives relative moves: the cursor starts at the screen center and stays inside the
+  screen (`DisableCursor()` lets it go). Nothing draws the cursor: draw your own
+- PCSX2: set USB port 1/2 to "HID Keyboard"/"HID Mouse". Space is a PCSX2 hotkey (pause) by default
+
 ## Status
-- Works: 2D shapes, textures, default font, 3D shapes and meshes, render textures, gamepads (DualShock 2), audio, files,
+- Works: 2D shapes, textures, default font, 3D shapes and meshes, render textures, gamepads (DualShock 2), USB keyboard and mouse, audio, files,
   shaders as PS2 effects, screenshots (see above)
 - Video mode comes from gsKit (640x448 NTSC / 640x512 PAL); the size passed to `InitWindow()` is ignored
 - Render textures (`LoadRenderTexture()`) live in VRAM while loaded: a 640x448 screen leaves ~0.8 MB
   for them and the textures being drawn (a 256x256 target takes 256 KB). A target that does not fit
   in 32-bit color is made 16-bit (a 640x448 one takes 560 KB)
-- Not available yet: keyboard/mouse, GLSL shaders, `BLEND_MULTIPLIED`
+- Not available yet: GLSL shaders, `BLEND_MULTIPLIED`

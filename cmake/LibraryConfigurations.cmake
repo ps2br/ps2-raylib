@@ -238,7 +238,7 @@ elseif ("${PLATFORM}" STREQUAL "PS2")
 
     # Audio goes through a miniaudio custom backend over audsrv
     # (src/platforms/raudio_playstation2.c)
-    # IOP modules (files, pads, audio) come from ps2_drivers (ps2sdk-ports),
+    # IOP modules (files, pads, audio, USB keyboard/mouse) come from ps2_drivers (ps2sdk-ports),
     # which embeds the IRX images
 
     # Optional location of ps2gl when it is not installed in $PS2SDK/ports
@@ -253,7 +253,7 @@ elseif ("${PLATFORM}" STREQUAL "PS2")
         set(PS2GL_LIBRARY ps2gl)
     endif ()
 
-    set(LIBS_PRIVATE ${PS2GL_LIBRARY} gskit_toolkit gskit dmakit -ldebug ps2_drivers fileXio mc cdvd mtap pad audsrv poweroff patches atomic m)
+    set(LIBS_PRIVATE ${PS2GL_LIBRARY} gskit_toolkit gskit dmakit -ldebug ps2_drivers kbd mouse fileXio mc cdvd mtap pad audsrv poweroff patches atomic m)
 endif ()
 
 if (NOT ${OPENGL_VERSION} MATCHES "OFF")

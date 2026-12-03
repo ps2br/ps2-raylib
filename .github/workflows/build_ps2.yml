@@ -149,6 +149,15 @@ jobs:
         if: env.PS2_BIOS_KEY != ''
         run: ./ci/run-pcsx2.sh elf/raylib_ps2.elf screenshot_cross.png 25 k
 
+      # USB keyboard (PCSX2 hidkbd in USB port 1): the orange marker is drawn
+      # while KEY_Q is down
+      - name: Run sample holding Q on a USB keyboard
+        if: env.PS2_BIOS_KEY != ''
+        run: |
+          PCSX2_USB_KEYBOARD=1 ./ci/run-pcsx2.sh elf/raylib_ps2.elf screenshot_usbkbd.png 25 q
+          grep -q "KEYBOARD: USB keyboard driver initialized successfully" screenshot_usbkbd.log || { echo "keyboard driver not initialized"; exit 1; }
+          python3 ci/check-screenshot.py screenshot_usbkbd.png key_q=255,90,0:800
+
       # FPS (capped by the vsync) and EE time per frame of fixed scenes.
       # NOTE: PCSX2 timing is close to, not the same as, a real console
       - name: Benchmark

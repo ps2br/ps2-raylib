@@ -78,6 +78,10 @@ int main(void)
     int frame = 0;
     bool readOk = false;
 
+    // USB keyboard: typed text; USB mouse: cursor
+    char typed[32] = { 0 };
+    int typedCount = 0;
+
     while (!WindowShouldClose())
     {
         // Update
@@ -86,6 +90,12 @@ int main(void)
         if (IsGamepadButtonDown(0, GAMEPAD_BUTTON_LEFT_FACE_RIGHT)) angle += 2.0f;
         if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN)) PlaySound(tone);
         if (IsAudioDeviceReady() && !IsSoundPlaying(tone)) toneFinished = true;
+
+        for (int ch = GetCharPressed(); ch != 0; ch = GetCharPressed())
+        {
+            if (typedCount < (int)sizeof(typed) - 1) typed[typedCount++] = (char)ch;
+        }
+        if (IsKeyPressed(KEY_BACKSPACE) && (typedCount > 0)) typed[--typedCount] = '\0';
 
         // Draw
         BeginTextureMode(target);
@@ -131,6 +141,11 @@ int main(void)
 
             DrawText(IsAudioDeviceReady()? "Audio: ready" : "Audio: not available", 20, 160, 20, DARKGRAY);
             if (toneFinished) DrawRectangle(560, 380, 60, 40, PURPLE);
+
+            DrawText(TextFormat("Keyboard: %s", typed), 20, 190, 20, DARKGRAY);
+            if (IsKeyDown(KEY_Q)) DrawRectangle(560, 140, 60, 20, (Color){ 255, 90, 0, 255 });
+            Vector2 mouse = GetMousePosition();
+            DrawCircleLines((int)mouse.x, (int)mouse.y, 6, IsMouseButtonDown(MOUSE_BUTTON_LEFT)? RED : BLACK);
 
             DrawFPS(10, 400);
 

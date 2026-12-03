@@ -4,6 +4,9 @@
 #
 # usage: ci/run-pcsx2.sh <elf> <screenshot.png> [seconds] [keys held at the end...]
 #
+# PCSX2_USB_KEYBOARD=1 plugs an emulated USB keyboard in USB port 1 (the keys
+# typed with xdotool reach the PS2 as USB HID keys).
+#
 # Requires: PCSX2 (env PCSX2, the extracted AppImage pcsx2-qt binary),
 #           a BIOS image (env PS2_BIOS), Xvfb, xdotool and ImageMagick.
 set -e
@@ -43,6 +46,13 @@ sed -i \
     -e 's/^EnableIOPConsole = .*/EnableIOPConsole = true/' \
     -e 's/^HostFs = .*/HostFs = true/' \
     "$INI"
+USB1_TYPE=None
+[ -n "$PCSX2_USB_KEYBOARD" ] && USB1_TYPE=hidkbd
+if grep -q '^\[USB1\]' "$INI"; then
+    sed -i "/^\[USB1\]/,/^\[/ s/^Type = .*/Type = $USB1_TYPE/" "$INI"
+else
+    printf '\n[USB1]\nType = %s\n' "$USB1_TYPE" >> "$INI"
+fi
 
 "$PCSX2" -datapath "$DATA" -batch -fastboot -logfile "${OUT%.png}.log" -elf "$ELF" >/dev/null 2>&1 &
 PID=$!
