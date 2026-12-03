@@ -66,6 +66,8 @@ Music streams use 2048 frame sub-buffers on PS2 (~46 ms): `UpdateMusicStream()` 
 a whole sub-buffer at once, the raylib default size took ~30 ms to decode and dropped
 frames. Call it every frame; `SetAudioStreamBufferSizeDefault()` still overrides it.
 Music at 48 kHz (the SPU2 rate) saves the resampling in the audio thread.
+`LoadMusicStream()` reads wav/ogg/mp3/qoa/flac files to RAM on PS2: reading a USB drive
+while the music plays stalled the game for 30-90 ms on real hardware.
 
 ## Status
 - Works: 2D shapes, textures, default font, 3D shapes and meshes, gamepads (DualShock 2), audio, files

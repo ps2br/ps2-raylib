@@ -1366,11 +1366,79 @@ void UnloadWaveSamples(float *samples)
 // Module Functions Definition - Music loading and stream playing
 //----------------------------------------------------------------------------------
 
+#if defined(PLATFORM_PLAYSTATION2)
+// PS2: streamed music files are read to RAM when loaded, reading a USB drive or a
+// memory card while the music plays stalls the game for tens of milliseconds
+typedef struct PS2MusicFile {
+    void *ctxData;                      // Decoder context reading the data
+    unsigned char *data;                // File data, freed by UnloadMusicStream()
+    struct PS2MusicFile *next;
+} PS2MusicFile;
+
+static PS2MusicFile *ps2MusicFiles = NULL;
+
+// Load a streamed music file (wav, ogg, mp3, qoa, flac) to RAM, returns false for other formats
+static bool LoadMusicStreamToRAM(const char *fileName, Music *music)
+{
+    const char *ext = GetFileExtension(fileName);
+    if ((ext == NULL) || (strlen(ext) > 5)) return false;
+
+    char type[8] = { 0 };
+    for (int i = 0; ext[i] != '\0'; i++) type[i] = ((ext[i] >= 'A') && (ext[i] <= 'Z'))? ext[i] + 32 : ext[i];
+
+    if ((strcmp(type, ".wav") != 0) && (strcmp(type, ".ogg") != 0) && (strcmp(type, ".mp3") != 0) &&
+        (strcmp(type, ".qoa") != 0) && (strcmp(type, ".flac") != 0)) return false;
+
+    int dataSize = 0;
+    unsigned char *data = LoadFileData(fileName, &dataSize);
+    if (data == NULL) return true;      // Not found, music stays empty
+
+    *music = LoadMusicStreamFromMemory(type, data, dataSize);
+
+    PS2MusicFile *file = (music->ctxData != NULL)? (PS2MusicFile *)RL_MALLOC(sizeof(PS2MusicFile)) : NULL;
+    if (file != NULL)
+    {
+        file->ctxData = music->ctxData;
+        file->data = data;
+        file->next = ps2MusicFiles;
+        ps2MusicFiles = file;
+    }
+    else
+    {
+        if (music->ctxData != NULL) UnloadMusicStream(*music);
+        UnloadFileData(data);
+        *music = (Music){ 0 };
+    }
+
+    return true;
+}
+
+// Free the file data of an unloaded music stream
+static void UnloadMusicStreamRAM(void *ctxData)
+{
+    for (PS2MusicFile **file = &ps2MusicFiles; *file != NULL; file = &(*file)->next)
+    {
+        if ((*file)->ctxData == ctxData)
+        {
+            PS2MusicFile *found = *file;
+            *file = found->next;
+            UnloadFileData(found->data);
+            RL_FREE(found);
+            return;
+        }
+    }
+}
+#endif
+
 // Load music stream from file
 Music LoadMusicStream(const char *fileName)
 {
     Music music = { 0 };
     bool musicLoaded = false;
+
+#if defined(PLATFORM_PLAYSTATION2)
+    if (LoadMusicStreamToRAM(fileName, &music)) return music;
+#endif
 
     if (false) { }
 #if SUPPORT_FILEFORMAT_WAV
@@ -1811,6 +1879,10 @@ void UnloadMusicStream(Music music)
 #endif
 #if SUPPORT_FILEFORMAT_MOD
         else if (music.ctxType == MUSIC_MODULE_MOD) { jar_mod_unload((jar_mod_context_t *)music.ctxData); RL_FREE(music.ctxData); }
+#endif
+
+#if defined(PLATFORM_PLAYSTATION2)
+        UnloadMusicStreamRAM(music.ctxData);
 #endif
     }
 }
