@@ -872,6 +872,39 @@ RLAPI void rlLoadDrawQuad(void);     // Load and draw a quad
             #endif
 
             #include <GL/gl.h>          // OpenGL 1.1 library
+
+            #if defined(PLATFORM_PLAYSTATION2)
+                // ps2-gl: render to texture with GL_EXT_framebuffer_object,
+                // used through the core names of the framebuffer functions
+                #include <ps2gl/framebuffer.h>
+                #define RLGL_FRAMEBUFFER_EXT
+                #define glGenFramebuffers glGenFramebuffersEXT
+                #define glDeleteFramebuffers glDeleteFramebuffersEXT
+                #define glBindFramebuffer glBindFramebufferEXT
+                #define glCheckFramebufferStatus glCheckFramebufferStatusEXT
+                #define glFramebufferTexture2D glFramebufferTexture2DEXT
+                #define glFramebufferRenderbuffer glFramebufferRenderbufferEXT
+                #define glGetFramebufferAttachmentParameteriv glGetFramebufferAttachmentParameterivEXT
+                #define glGenRenderbuffers glGenRenderbuffersEXT
+                #define glDeleteRenderbuffers glDeleteRenderbuffersEXT
+                #define glBindRenderbuffer glBindRenderbufferEXT
+                #define glRenderbufferStorage glRenderbufferStorageEXT
+                #define GL_FRAMEBUFFER GL_FRAMEBUFFER_EXT
+                #define GL_RENDERBUFFER GL_RENDERBUFFER_EXT
+                #define GL_DRAW_FRAMEBUFFER_BINDING GL_FRAMEBUFFER_BINDING_EXT
+                #define GL_COLOR_ATTACHMENT0 GL_COLOR_ATTACHMENT0_EXT
+                #define GL_DEPTH_ATTACHMENT GL_DEPTH_ATTACHMENT_EXT
+                #define GL_STENCIL_ATTACHMENT GL_STENCIL_ATTACHMENT_EXT
+                #define GL_FRAMEBUFFER_COMPLETE GL_FRAMEBUFFER_COMPLETE_EXT
+                #define GL_FRAMEBUFFER_UNSUPPORTED GL_FRAMEBUFFER_UNSUPPORTED_EXT
+                #define GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT_EXT
+                #define GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT_EXT
+                #define GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE_EXT
+                #define GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME_EXT
+                #ifndef GL_TEXTURE_CUBE_MAP_POSITIVE_X
+                    #define GL_TEXTURE_CUBE_MAP_POSITIVE_X 0x8515   // No cubemaps on PS2 (never attached)
+                #endif
+            #endif
         #endif
     #endif
 #endif
@@ -1843,7 +1876,7 @@ void rlDisableShader(void)
 // Enable rendering to texture (fbo)
 void rlEnableFramebuffer(unsigned int id)
 {
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     glBindFramebuffer(GL_FRAMEBUFFER, id);
 #endif
 }
@@ -1852,7 +1885,7 @@ void rlEnableFramebuffer(unsigned int id)
 unsigned int rlGetActiveFramebuffer(void)
 {
     GLint fboId = 0;
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES3) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES3) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fboId);
 #endif
     return fboId;
@@ -1861,7 +1894,7 @@ unsigned int rlGetActiveFramebuffer(void)
 // Disable rendering to texture
 void rlDisableFramebuffer(void)
 {
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 #endif
 }
@@ -1877,7 +1910,7 @@ void rlBlitFramebuffer(int srcX, int srcY, int srcWidth, int srcHeight, int dstX
 // Bind framebuffer object (fbo)
 void rlBindFramebuffer(unsigned int target, unsigned int framebuffer)
 {
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     glBindFramebuffer(target, framebuffer);
 #endif
 }
@@ -3471,6 +3504,13 @@ unsigned int rlLoadTextureDepth(int width, int height, bool useRenderBuffer)
     glBindRenderbuffer(GL_RENDERBUFFER, id);
     glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT32, width, height);
     glBindRenderbuffer(GL_RENDERBUFFER, 0);
+#elif defined(RLGL_FRAMEBUFFER_EXT)
+    // PS2 (ps2-gl): every render target already has a depth buffer,
+    // the renderbuffer only names it so it can be attached
+    glGenRenderbuffers(1, &id);
+    glBindRenderbuffer(GL_RENDERBUFFER, id);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
 #endif
 
     return id;
@@ -3843,7 +3883,7 @@ unsigned int rlLoadFramebuffer(void)
     unsigned int fboId = 0;
     if (!isGpuReady) { TRACELOG(RL_LOG_WARNING, "GL: GPU is not ready to load data, trying to load before InitWindow()?"); return fboId; }
 
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     glGenFramebuffers(1, &fboId);         // Create the framebuffer object
     glBindFramebuffer(GL_FRAMEBUFFER, 0); // Unbind any framebuffer
 #endif
@@ -3855,7 +3895,7 @@ unsigned int rlLoadFramebuffer(void)
 // NOTE: Attach type: 0-Color, 1-Depth renderbuffer, 2-Depth texture
 void rlFramebufferAttach(unsigned int id, unsigned int texId, int attachType, int texType, int mipLevel)
 {
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     glBindFramebuffer(GL_FRAMEBUFFER, id);
 
     switch (attachType)
@@ -3895,7 +3935,7 @@ bool rlFramebufferComplete(unsigned int id)
 {
     bool result = false;
 
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     glBindFramebuffer(GL_FRAMEBUFFER, id);
 
     GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
@@ -3926,7 +3966,7 @@ bool rlFramebufferComplete(unsigned int id)
 // NOTE: All attached textures/cubemaps/renderbuffers are also deleted
 void rlUnloadFramebuffer(unsigned int id)
 {
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     // Query depth attachment to automatically delete texture/renderbuffer
     int depthType = 0;
     glBindFramebuffer(GL_FRAMEBUFFER, id);   // Bind framebuffer to query depth texture type

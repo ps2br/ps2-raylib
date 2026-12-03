@@ -1,6 +1,6 @@
 /*******************************************************************************************
 *
-*   raylib on PlayStation 2 - shapes, text, textures, 3D, gamepad input, audio and files
+*   raylib on PlayStation 2 - shapes, text, textures, 3D, render textures, gamepad input, audio and files
 *
 ********************************************************************************************/
 
@@ -48,6 +48,9 @@ int main(void)
 
     Model model = LoadModelFromMesh(GenMeshCube(1.0f, 1.0f, 1.0f));
 
+    // Low resolution render target, drawn scaled up on the screen
+    RenderTexture2D target = LoadRenderTexture(128, 64);
+
     // Files are relative to the directory the ELF was loaded from
     // (mass:/..., cdrom0:\..., mc0:/..., host:...)
     Texture2D logo = LoadTexture("resources/ps2_logo.png");
@@ -81,6 +84,14 @@ int main(void)
         if (IsAudioDeviceReady() && !IsSoundPlaying(tone)) toneFinished = true;
 
         // Draw
+        BeginTextureMode(target);
+            ClearBackground(SKYBLUE);
+            DrawRectangle(0, 0, 128, 16, GOLD);     // Top of the image
+            BeginMode3D(camera);
+                DrawCube((Vector3){ 0.0f, 0.0f, 0.0f }, 3.5f, 3.5f, 3.5f, VIOLET);
+            EndMode3D();
+        EndTextureMode();
+
         BeginDrawing();
             ClearBackground(RAYWHITE);
 
@@ -96,6 +107,9 @@ int main(void)
             DrawLine(0, 0, 100, 100, BLACK);
             DrawTexture(texture, 300, 10, WHITE);
             DrawTexture(logo, 560, 10, WHITE);
+
+            // Render textures are upside down (OpenGL convention): negative source height
+            DrawTexturePro(target.texture, (Rectangle){ 0, 0, 128, -64 }, (Rectangle){ 20, 250, 192, 96 }, (Vector2){ 0, 0 }, 0.0f, WHITE);
             if (filesOk) DrawRectangle(560, 80, 60, 20, LIME);
 
             DrawText("Hello PS2!", 20, 100, 20, DARKGRAY);
@@ -111,6 +125,7 @@ int main(void)
     UnloadSound(tone);
     CloseAudioDevice();
 
+    UnloadRenderTexture(target);
     UnloadTexture(logo);
     UnloadModel(model);
     UnloadTexture(texture);

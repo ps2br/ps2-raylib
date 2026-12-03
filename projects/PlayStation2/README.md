@@ -70,6 +70,8 @@ Music at 48 kHz (the SPU2 rate) saves the resampling in the audio thread.
 while the music plays stalled the game for 30-90 ms on real hardware.
 
 ## Status
-- Works: 2D shapes, textures, default font, 3D shapes and meshes, gamepads (DualShock 2), audio, files
+- Works: 2D shapes, textures, default font, 3D shapes and meshes, render textures, gamepads (DualShock 2), audio, files
 - Video mode comes from gsKit (640x448 NTSC / 640x512 PAL); the size passed to `InitWindow()` is ignored
-- Not available yet: keyboard/mouse, `TakeScreenshot()`, render textures
+- Render textures (`LoadRenderTexture()`) live in VRAM while loaded: a 640x448 screen leaves ~0.8 MB
+  for them and the textures being drawn (a 256x256 target takes 256 KB)
+- Not available yet: keyboard/mouse, `TakeScreenshot()`, shaders
