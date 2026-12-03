@@ -709,6 +709,47 @@ static void PollGamepads(void)
 
 // USB keyboard and mouse (ps2kbd.irx/ps2mouse.irx on top of usbd.irx, loaded with the USB
 // mass storage driver). Devices can be plugged in at any time
+// IRX image of ps2mouse loaded by init_mouse_driver() (ps2_drivers, writable data)
+extern unsigned char ps2mouse_irx[];
+extern unsigned int size_ps2mouse_irx;
+
+// The ps2mouse.irx of the PS2SDK stops reading the mouse after a USB transfer error: its
+// data callback prints "Data Recv set res" and returns without queueing the next transfer,
+// so the mouse moves until the first error and then stops until it is plugged in again.
+// Its error branch is replaced by a jump to the code queueing the next transfer (the
+// data of the failed transfer is dropped). Only applied when the code is the expected one
+static void PatchMouseDriver(void)
+{
+    // Callback code from its error test: beqz s2,ok; sw s0; (error path) lw ra...lw s0,
+    // move a3,a2; move a2,a1; move a1,a0; lui a0; addiu a0; b printf; addiu sp,sp,72
+    static const unsigned int code[] = {
+        0x12400010, 0xafb00028, 0x8fbf0044, 0x8fb60040, 0x8fb5003c, 0x8fb40038, 0x8fb30034,
+        0x8fb20030, 0x8fb1002c, 0x8fb00028, 0x00c03825, 0x00a03025, 0x00802825 };
+    // beqz a2,return (+0x288); move s0,a2; b queue_transfer (+0x25c); nop
+    // Branches are relative: the relocations of the module don't touch these words
+    static const unsigned int patch[] = { 0x10c000a1, 0x00c08025, 0x10000096, 0x00000000 };
+
+    const int count = sizeof(code)/sizeof(code[0]);
+    unsigned int *words = (unsigned int *)ps2mouse_irx;
+    int found = -1;
+
+    for (int i = 0; (i + count) <= (int)(size_ps2mouse_irx/4); i++)
+    {
+        if (memcmp(&words[i], code, sizeof(code)) == 0)
+        {
+            if (found >= 0) return;     // Not unique: unknown driver, left as it is
+            found = i;
+        }
+    }
+
+    if (found >= 0)
+    {
+        memcpy(&words[found + 2], patch, sizeof(patch));
+        FlushCache(0);
+        TRACELOG(LOG_INFO, "MOUSE: Driver patched to keep reading after USB errors");
+    }
+}
+
 static void InitKeyboardMouse(void)
 {
     if (init_keyboard_driver(false) >= 0)
@@ -721,6 +762,7 @@ static void InitKeyboardMouse(void)
     }
     else TRACELOG(LOG_WARNING, "KEYBOARD: Failed to load the USB keyboard driver");
 
+    PatchMouseDriver();
     if (init_mouse_driver(false) >= 0)
     {
         PS2MouseSetReadMode(PS2MOUSE_READMODE_DIFF);

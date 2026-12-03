@@ -143,6 +143,7 @@ int main(void)
             if (toneFinished) DrawRectangle(560, 380, 60, 40, PURPLE);
 
             DrawText(TextFormat("Keyboard: %s", typed), 20, 190, 20, DARKGRAY);
+            DrawText(TextFormat("Mouse: %i, %i", GetMouseX(), GetMouseY()), 20, 215, 20, DARKGRAY);
             if (IsKeyDown(KEY_Q)) DrawRectangle(560, 140, 60, 20, (Color){ 255, 90, 0, 255 });
             Vector2 mouse = GetMousePosition();
             DrawCircleLines((int)mouse.x, (int)mouse.y, 6, IsMouseButtonDown(MOUSE_BUTTON_LEFT)? RED : BLACK);
