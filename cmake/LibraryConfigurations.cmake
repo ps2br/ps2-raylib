@@ -253,7 +253,7 @@ elseif ("${PLATFORM}" STREQUAL "PS2")
         set(PS2GL_LIBRARY ps2gl)
     endif ()
 
-    set(LIBS_PRIVATE ${PS2GL_LIBRARY} gskit_toolkit gskit dmakit ps2_drivers fileXio mc cdvd mtap pad audsrv poweroff patches atomic m)
+    set(LIBS_PRIVATE ${PS2GL_LIBRARY} gskit_toolkit gskit dmakit -ldebug ps2_drivers fileXio mc cdvd mtap pad audsrv poweroff patches atomic m)
 endif ()
 
 if (NOT ${OPENGL_VERSION} MATCHES "OFF")

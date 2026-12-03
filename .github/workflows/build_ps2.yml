@@ -142,7 +142,8 @@ jobs:
             render_texture_2d=255,203,0:1500 \
             render_texture_3d=135,60,190:2000 \
             blend_additive=200,0,200:1000 \
-            blend_subtract=160,80,20:800
+            blend_subtract=160,80,20:800 \
+            screen_read_back=255,128,192:800
 
       - name: Run sample holding Cross
         if: env.PS2_BIOS_KEY != ''

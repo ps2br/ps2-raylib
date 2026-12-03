@@ -74,6 +74,10 @@ int main(void)
 
     float angle = 0.0f;
 
+    // Reading the screen back (LoadImageFromScreen, TakeScreenshot) checked once
+    int frame = 0;
+    bool readOk = false;
+
     while (!WindowShouldClose())
     {
         // Update
@@ -129,6 +133,22 @@ int main(void)
             if (toneFinished) DrawRectangle(560, 380, 60, 40, PURPLE);
 
             DrawFPS(10, 400);
+
+            // The screen read back: the blend rectangles drawn above, then saved as PNG
+            if (++frame == 30)
+            {
+                Image screen = LoadImageFromScreen();
+                Color red = GetImageColor(screen, 140, 20), additive = GetImageColor(screen, 170, 20);
+                Color subtract = GetImageColor(screen, 240, 20);
+                // Textured colors can be 1 off: the GS modulates texel*color/128
+                readOk = (abs(red.r - 200) <= 1) && (red.g == 0) && (red.b == 0) &&
+                         (abs(additive.r - 200) <= 1) && (abs(additive.b - 200) <= 1) &&
+                         (abs(subtract.r - 160) <= 1) && (abs(subtract.g - 80) <= 1) && (abs(subtract.b - 20) <= 1);
+                UnloadImage(screen);
+                TakeScreenshot("raylib_ps2_screenshot.png");
+                readOk = readOk && FileExists("raylib_ps2_screenshot.png");
+            }
+            if (readOk) DrawRectangle(560, 110, 60, 20, (Color){ 255, 128, 192, 255 });
         EndDrawing();
     }
 

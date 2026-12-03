@@ -130,11 +130,20 @@ GS can do (see the ps2-gl README; `BLEND_CUSTOM_SEPARATE` uses the RGB factors).
 The GS scales colors by an alpha only, so `BLEND_MULTIPLIED` and `BLEND_ALPHA_PREMULTIPLY`
 are drawn with alpha blending.
 
+## Reading the screen
+`TakeScreenshot()`, `LoadImageFromScreen()` and `rlReadScreenPixels()` read the frame being
+drawn back from the GS (ps2-gl `glReadPixels`, a GS to EE transfer). The drawing queued so far
+is drawn first, so it stalls the frame: take screenshots, don't read the screen every frame.
+`TakeScreenshot("name.png")` saves into the working directory (`host:` from PCSX2/ps2link, else
+where the ELF was started). Colors drawn with a texture (raylib shapes use the font texture)
+can be 1 off: the GS computes texel * color / 128.
+
 ## Status
 - Works: 2D shapes, textures, default font, 3D shapes and meshes, render textures, gamepads (DualShock 2), audio, files,
-  shaders as PS2 effects (see above)
+  shaders as PS2 effects, screenshots (see above)
 - Video mode comes from gsKit (640x448 NTSC / 640x512 PAL); the size passed to `InitWindow()` is ignored
 - Render textures (`LoadRenderTexture()`) live in VRAM while loaded: a 640x448 screen leaves ~0.8 MB
   for them and the textures being drawn (a 256x256 target takes 256 KB). A target that does not fit
   in 32-bit color is made 16-bit (a 640x448 one takes 560 KB)
-- Not available yet: keyboard/mouse, `TakeScreenshot()`, GLSL shaders, `BLEND_MULTIPLIED`
+- Not available yet: keyboard/mouse, `LoadImageFromTexture()` (render texture read back), GLSL shaders,
+  `BLEND_MULTIPLIED`
