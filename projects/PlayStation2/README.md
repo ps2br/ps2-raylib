@@ -148,9 +148,11 @@ USB keyboards and mice work through the PS2SDK `ps2kbd`/`ps2mouse` drivers (load
   (Shift and Caps Lock work)
 - The mouse gives relative moves: the cursor starts at the screen center and stays inside the
   screen (`DisableCursor()` lets it go). Nothing draws the cursor: draw your own
-- The `ps2mouse.irx` of the PS2SDK stops reading the mouse after a USB transfer error (the mouse
-  moves a little and then stops until it is plugged in again): `InitWindow()` patches the driver
-  image of ps2_drivers in memory to keep reading (only when its code is the expected one)
+- `InitWindow()` patches the `ps2mouse.irx` of ps2_drivers in memory (only when its code is the
+  expected one): it stopped reading the mouse after a USB transfer error (the mouse moved a little
+  and then stopped), and it read the 4 bytes of the boot report without asking the mouse for the
+  boot protocol (mice with 16-bit axes moved only horizontally). The mouse is set to the boot
+  protocol: the wheel works only on mice that still send it in that protocol
 - PCSX2: set USB port 1/2 to "HID Keyboard"/"HID Mouse". Space is a PCSX2 hotkey (pause) by default
 
 ## Status

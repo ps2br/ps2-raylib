@@ -713,21 +713,40 @@ static void PollGamepads(void)
 extern unsigned char ps2mouse_irx[];
 extern unsigned int size_ps2mouse_irx;
 
-// The ps2mouse.irx of the PS2SDK stops reading the mouse after a USB transfer error: its
-// data callback prints "Data Recv set res" and returns without queueing the next transfer,
-// so the mouse moves until the first error and then stops until it is plugged in again.
-// Its error branch is replaced by a jump to the code queueing the next transfer (the
-// data of the failed transfer is dropped). Only applied when the code is the expected one
+// The ps2mouse.irx of the PS2SDK, as loaded on hardware, has three problems fixed here by
+// patching its code in the image (only when the code is the expected one):
+// - After a USB transfer error its data callback prints "Data Recv set res" and returns
+//   without queueing the next transfer: the mouse moves a little and then stops until it
+//   is plugged in again. The error branch now jumps to the code queueing the next transfer
+//   (the data of the failed transfer is dropped)
+// - It reads the 4 bytes of the boot report (buttons, x, y, wheel) without asking for it:
+//   mice in the default report protocol with 16-bit axes (buttons, x lo, x hi, y lo, y hi)
+//   move only horizontally and the cursor goes up when moving left. Once the configuration
+//   is set, SET_PROTOCOL(boot) is sent to the interface and its completion starts the
+//   reading (the data callback, with the report buffer cleared)
+// - A boot mouse sending 3 bytes ends the transfer with DATAUNDER, taken as an error:
+//   short transfers are accepted (the 4th byte, the wheel, stays 0)
 static void PatchMouseDriver(void)
 {
-    // Callback code from its error test: beqz s2,ok; sw s0; (error path) lw ra...lw s0,
-    // move a3,a2; move a2,a1; move a1,a0; lui a0; addiu a0; b printf; addiu sp,sp,72
+    // .text 0x354-0x3dc: end of the configuration callback, start of the data callback
     static const unsigned int code[] = {
-        0x12400010, 0xafb00028, 0x8fbf0044, 0x8fb60040, 0x8fb5003c, 0x8fb40038, 0x8fb30034,
-        0x8fb20030, 0x8fb1002c, 0x8fb00028, 0x00c03825, 0x00a03025, 0x00802825 };
-    // beqz a2,return (+0x288); move s0,a2; b queue_transfer (+0x25c); nop
-    // Branches are relative: the relocations of the module don't touch these words
-    static const unsigned int patch[] = { 0x10c000a1, 0x00c08025, 0x10000096, 0x00000000 };
+        0x10c00010, 0x00c01025, 0x27bdffe0, 0x3c030000, 0x246303a0, 0xafa60014,
+        0xafa30010, 0x8cc60008, 0x8c440004, 0x00003825, 0xafbf001c, 0x0411036a,
+        0x24450010, 0x8fbf001c, 0x00000000, 0x03e00008, 0x27bd0020, 0x03e00008,
+        0x00000000, 0x27bdffb8, 0xafb20030, 0x2412fff7, 0x00929024, 0xafbf0044,
+        0xafb60040, 0xafb5003c, 0xafb40038, 0xafb30034, 0xafb1002c, 0x12400010,
+        0xafb00028, 0x8fbf0044, 0x8fb60040, 0x8fb5003c, 0x8fb40038
+    };
+    // Branches are relative and the two words with relocations (0x360, 0x364: address of
+    // the data callback) are kept, so the module loader relocates the code as before
+    static const unsigned int patch[] = {
+        0x00c01025, 0x27bdffd8, 0xac400010, 0x3c030000, 0x246303a0, 0xafa60014,
+        0xafa30010, 0x24060b21, 0xafa60018, 0xafa0001c, 0xafbf0020, 0x8c440000,
+        0x00002825, 0x00003025, 0x04110367, 0x27a70018, 0x8fbf0020, 0x03e00008,
+        0x27bd0028, 0x27bdffb8, 0xafb20030, 0x2412fff6, 0x00929024, 0xafbf0044,
+        0xafb60040, 0xafb5003c, 0xafb40038, 0xafb30034, 0xafb1002c, 0x12400010,
+        0xafb00028, 0x10c000a1, 0x00c08025, 0x10000096, 0x00000000
+    };
 
     const int count = sizeof(code)/sizeof(code[0]);
     unsigned int *words = (unsigned int *)ps2mouse_irx;
@@ -744,10 +763,11 @@ static void PatchMouseDriver(void)
 
     if (found >= 0)
     {
-        memcpy(&words[found + 2], patch, sizeof(patch));
+        memcpy(&words[found], patch, sizeof(patch));
         FlushCache(0);
-        TRACELOG(LOG_INFO, "MOUSE: Driver patched to keep reading after USB errors");
+        TRACELOG(LOG_INFO, "MOUSE: Driver patched (boot protocol, keeps reading after USB errors)");
     }
+    else TRACELOG(LOG_WARNING, "MOUSE: Unknown ps2mouse driver, not patched");
 }
 
 static void InitKeyboardMouse(void)
