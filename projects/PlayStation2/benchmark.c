@@ -26,6 +26,21 @@ typedef enum { SCENE_SPRITES = 0, SCENE_CUBES, SCENE_TEXT, SCENE_COUNT } Scene;
 static const char *sceneNames[SCENE_COUNT] = { "sprites_2d", "cubes_3d", "text" };
 static const int sceneLoads[SCENE_COUNT] = { 1000, 150, 40 };
 
+// The animation uses a sine table: sinf()/cosf() cost thousands of cycles each on
+// the EE and would be measured instead of the drawing
+#define SINE_STEPS 256
+static float sineTable[SINE_STEPS];
+
+static inline float FastSin(float x)
+{
+    return sineTable[(int)(x*(SINE_STEPS/(2.0f*PI))) & (SINE_STEPS - 1)];
+}
+
+static inline float FastCos(float x)
+{
+    return FastSin(x + PI/2.0f);
+}
+
 static void DrawScene(Scene scene, int load, Texture2D sprite, Camera3D camera, float t)
 {
     switch (scene)
@@ -35,8 +50,8 @@ static void DrawScene(Scene scene, int load, Texture2D sprite, Camera3D camera, 
             // load x 32x32 textured quads moving around
             for (int i = 0; i < load; i++)
             {
-                float x = (float)((i*37)%600) + 10.0f*sinf(t + i);
-                float y = (float)((i*53)%400) + 10.0f*cosf(t + i);
+                float x = (float)((i*37)%600) + 10.0f*FastSin(t + i);
+                float y = (float)((i*53)%400) + 10.0f*FastCos(t + i);
                 DrawTexture(sprite, (int)x, (int)y, WHITE);
             }
         } break;
@@ -47,7 +62,7 @@ static void DrawScene(Scene scene, int load, Texture2D sprite, Camera3D camera, 
                 for (int i = 0; i < load; i++)
                 {
                     Vector3 p = { (float)(i%15) - 7.0f, 0.0f, (float)(i/15) - 5.0f };
-                    DrawCube(p, 0.6f, 0.6f + 0.3f*sinf(t + i), 0.6f, (i%2)? RED : BLUE);
+                    DrawCube(p, 0.6f, 0.6f + 0.3f*FastSin(t + i), 0.6f, (i%2)? RED : BLUE);
                 }
                 DrawGrid(20, 1.0f);
             EndMode3D();
@@ -64,6 +79,8 @@ static void DrawScene(Scene scene, int load, Texture2D sprite, Camera3D camera, 
 
 int main(void)
 {
+    for (int i = 0; i < SINE_STEPS; i++) sineTable[i] = sinf(i*2.0f*PI/SINE_STEPS);
+
     InitWindow(640, 448, "raylib [ps2] benchmark");
     SetTargetFPS(0);    // only the vsync paces the frames
 

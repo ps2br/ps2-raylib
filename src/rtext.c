@@ -1461,6 +1461,11 @@ int GetGlyphIndex(Font font, int codepoint)
 
 #define SUPPORT_UNORDERED_CHARSET
 #if defined(SUPPORT_UNORDERED_CHARSET)
+    // Fast path: charsets starting at 32 in order (default font, LoadFont*() with
+    // codepoints NULL) have the glyph of a codepoint at index codepoint - 32
+    int guess = codepoint - 32;
+    if ((guess >= 0) && (guess < font.glyphCount) && (font.glyphs[guess].value == codepoint)) return guess;
+
     int fallbackIndex = 0;      // Get index of fallback glyph '?'
 
     // Look for character index in the unordered charset
