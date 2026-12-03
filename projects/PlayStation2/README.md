@@ -108,8 +108,14 @@ changes the pixel size); the same source builds on desktop with the GLSL shaders
 `examples/shaders`. The effects use small render targets in VRAM (bloom: 3, at 1/2 and 1/4 of the size), freed when the
 last effect is unloaded.
 
-Not available: blend modes (`BeginBlendMode()` is a no-op with the OpenGL 1.1 backend),
-effects that need per-pixel math (grayscale, color curves...).
+Not available: effects that need per-pixel math (grayscale, color curves...).
+
+## Blend modes
+`BeginBlendMode()` works with `BLEND_ALPHA`, `BLEND_ADDITIVE`, `BLEND_ADD_COLORS`,
+`BLEND_SUBTRACT_COLORS` and `BLEND_CUSTOM` / `BLEND_CUSTOM_SEPARATE` with the factors the
+GS can do (see the ps2-gl README; `BLEND_CUSTOM_SEPARATE` uses the RGB factors).
+The GS scales colors by an alpha only, so `BLEND_MULTIPLIED` and `BLEND_ALPHA_PREMULTIPLY`
+are drawn with alpha blending.
 
 ## Status
 - Works: 2D shapes, textures, default font, 3D shapes and meshes, render textures, gamepads (DualShock 2), audio, files,
@@ -118,4 +124,4 @@ effects that need per-pixel math (grayscale, color curves...).
 - Render textures (`LoadRenderTexture()`) live in VRAM while loaded: a 640x448 screen leaves ~0.8 MB
   for them and the textures being drawn (a 256x256 target takes 256 KB). A target that does not fit
   in 32-bit color is made 16-bit (a 640x448 one takes 560 KB)
-- Not available yet: keyboard/mouse, `TakeScreenshot()`, GLSL shaders, blend modes
+- Not available yet: keyboard/mouse, `TakeScreenshot()`, GLSL shaders, `BLEND_MULTIPLIED`

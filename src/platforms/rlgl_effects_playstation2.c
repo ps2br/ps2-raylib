@@ -300,6 +300,7 @@ static void rlPs2Pass(unsigned int fbo, int fboWidth, int fboHeight,
     {
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE);
+        glBlendEquation(GL_FUNC_ADD);
     }
     else glDisable(GL_BLEND);
 
@@ -440,7 +441,10 @@ static void rlPs2ApplyEffect(const rlPs2Effect *effect, const GLint *rect)
     glMatrixMode(GL_MODELVIEW);
     glPopMatrix();
     glBindTexture(GL_TEXTURE_2D, (GLuint)boundTexture);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    // Blend mode of raylib (BeginBlendMode) back
+    int blendMode = rlPs2Blend.mode;
+    rlPs2Blend.mode = -1;
+    rlSetBlendMode(blendMode);
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
     if (blend) glEnable(GL_BLEND); else glDisable(GL_BLEND);
     if (depth) glEnable(GL_DEPTH_TEST);

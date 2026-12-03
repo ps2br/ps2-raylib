@@ -128,7 +128,8 @@ jobs:
           # square drawn once the start-up tone has been completely played
           # (only happens if the audio thread consumes samples in real time),
           # resources/ps2_logo.png loaded from host: and the lime bar drawn when
-          # a text file written next to the ELF is read back
+          # a text file written next to the ELF is read back, and the colors made by
+          # the additive and subtract blend modes
           python3 ci/check-screenshot.py screenshot.png \
             background=245,245,245:100000 \
             red_cube=230,41,55:20000 \
@@ -139,7 +140,9 @@ jobs:
             file_write_read=0,158,47:800 \
             render_texture_clear=102,191,255:3000 \
             render_texture_2d=255,203,0:1500 \
-            render_texture_3d=135,60,190:2000
+            render_texture_3d=135,60,190:2000 \
+            blend_additive=200,0,200:1000 \
+            blend_subtract=160,80,20:800
 
       - name: Run sample holding Cross
         if: env.PS2_BIOS_KEY != ''

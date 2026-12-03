@@ -905,6 +905,13 @@ RLAPI void rlLoadDrawQuad(void);     // Load and draw a quad
                     #define GL_TEXTURE_CUBE_MAP_POSITIVE_X 0x8515   // No cubemaps on PS2 (never attached)
                 #endif
 
+                // Blend modes: ps2-gl adds glBlendEquation to OpenGL 1.1
+                #define RLGL_PS2_BLEND
+                static struct {
+                    int mode, src, dst, equation, srcRGB, dstRGB, equationRGB;
+                    bool modified;
+                } rlPs2Blend = { 0, 0x0302, 0x0303, 0x8006, 0x0302, 0x0303, 0x8006, false };   // RL_BLEND_ALPHA
+
                 // Shaders are screen effects made with the GS, see platforms/rlgl_effects_playstation2.c
                 #include <ps2gl/ps2ext.h>
                 #if defined(GL_PS2_draw_bounds) && defined(GL_PS2_screen_texture)
@@ -2198,6 +2205,28 @@ void rlSetBlendMode(int mode)
         RLGL.State.currentBlendMode = mode;
         RLGL.State.glCustomBlendModeModified = false;
     }
+#elif defined(RLGL_PS2_BLEND)
+    // OpenGL 1.1 has no blend equation, ps2-gl has it (glBlendEquation). The GS scales by
+    // alpha only: modes multiplying by a color (RL_BLEND_MULTIPLIED) or by 1 - alpha
+    // on the source (RL_BLEND_ALPHA_PREMULTIPLY) are drawn with alpha blending
+    if ((rlPs2Blend.mode != mode) || ((mode == RL_BLEND_CUSTOM || mode == RL_BLEND_CUSTOM_SEPARATE) && rlPs2Blend.modified))
+    {
+        switch (mode)
+        {
+            case RL_BLEND_ALPHA: glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glBlendEquation(GL_FUNC_ADD); break;
+            case RL_BLEND_ADDITIVE: glBlendFunc(GL_SRC_ALPHA, GL_ONE); glBlendEquation(GL_FUNC_ADD); break;
+            case RL_BLEND_MULTIPLIED: glBlendFunc(GL_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA); glBlendEquation(GL_FUNC_ADD); break;
+            case RL_BLEND_ADD_COLORS: glBlendFunc(GL_ONE, GL_ONE); glBlendEquation(GL_FUNC_ADD); break;
+            case RL_BLEND_SUBTRACT_COLORS: glBlendFunc(GL_ONE, GL_ONE); glBlendEquation(GL_FUNC_SUBTRACT); break;
+            case RL_BLEND_ALPHA_PREMULTIPLY: glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); glBlendEquation(GL_FUNC_ADD); break;
+            case RL_BLEND_CUSTOM: glBlendFunc(rlPs2Blend.src, rlPs2Blend.dst); glBlendEquation(rlPs2Blend.equation); break;
+            case RL_BLEND_CUSTOM_SEPARATE: glBlendFunc(rlPs2Blend.srcRGB, rlPs2Blend.dstRGB); glBlendEquation(rlPs2Blend.equationRGB); break;   // RGB factors only
+            default: break;
+        }
+
+        rlPs2Blend.mode = mode;
+        rlPs2Blend.modified = false;
+    }
 #endif
 }
 
@@ -2215,6 +2244,11 @@ void rlSetBlendFactors(int glSrcFactor, int glDstFactor, int glEquation)
 
         RLGL.State.glCustomBlendModeModified = true;
     }
+#elif defined(RLGL_PS2_BLEND)
+    rlPs2Blend.src = glSrcFactor;
+    rlPs2Blend.dst = glDstFactor;
+    rlPs2Blend.equation = glEquation;
+    rlPs2Blend.modified = true;
 #endif
 }
 
@@ -2238,6 +2272,11 @@ void rlSetBlendFactorsSeparate(int glSrcRGB, int glDstRGB, int glSrcAlpha, int g
 
         RLGL.State.glCustomBlendModeModified = true;
     }
+#elif defined(RLGL_PS2_BLEND)
+    rlPs2Blend.srcRGB = glSrcRGB;
+    rlPs2Blend.dstRGB = glDstRGB;
+    rlPs2Blend.equationRGB = glEqRGB;
+    rlPs2Blend.modified = true;
 #endif
 }
 

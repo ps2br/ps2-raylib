@@ -112,6 +112,16 @@ int main(void)
             DrawTexturePro(target.texture, (Rectangle){ 0, 0, 128, -64 }, (Rectangle){ 20, 250, 192, 96 }, (Vector2){ 0, 0 }, 0.0f, WHITE);
             if (filesOk) DrawRectangle(560, 80, 60, 20, LIME);
 
+            // Blend modes: additive overlap (200, 0, 200), source minus destination (160, 80, 20)
+            DrawRectangle(130, 15, 60, 40, (Color){ 200, 0, 0, 255 });
+            BeginBlendMode(BLEND_ADDITIVE);
+                DrawRectangle(160, 15, 60, 40, (Color){ 0, 0, 200, 255 });
+            EndBlendMode();
+            DrawRectangle(230, 15, 40, 40, (Color){ 40, 40, 40, 255 });
+            BeginBlendMode(BLEND_SUBTRACT_COLORS);
+                DrawRectangle(230, 15, 40, 40, (Color){ 200, 120, 60, 255 });
+            EndBlendMode();
+
             DrawText("Hello PS2!", 20, 100, 20, DARKGRAY);
             if (IsGamepadButtonDown(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN)) DrawText("X pressed", 20, 130, 20, RED);
 
