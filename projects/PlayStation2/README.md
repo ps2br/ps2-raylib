@@ -102,13 +102,26 @@ rectangle of the screen or render texture at `EndShaderMode()`.
 | `bloom` | `intensity` (1.0) | adds a blur made at 1/4 of the size (5 taps) |
 | `blur` | | filters down to 1/2 of the size and back |
 | `pixelizer` | `pixelWidth`, `pixelHeight` (5) | one color per big pixel |
+| `grayscale` | | NTSC gray (as `grayscale.fs`) |
+| `posterization` | `numColors` (8), `gamma` (0.6) | fewer levels per channel (as `posterization.fs`) |
+| `predator` | | blue-yellow-red heat colors from the luminance (as `predator.fs`) |
+
+The color effects run each channel of the image through a table of 256 colors and add
+the results (`table_red[R] + table_green[G] + table_blue[B]`, ps2-gl `GL_PS2_channel_lut`):
+the GS reads the image as an 8-bit indexed texture, one byte per texel. Any sum of
+per-channel functions fits (color matrices, curves); the result is opaque, like the
+GLSL versions. Cost measured on PCSX2: ~1.3 ms of EE time for a 160x224 rectangle
+(grayscale, predator twice that), the GS draws one small sprite per 4-8 pixels per
+channel, so a full-screen color effect is expensive. To check on hardware.
 
 `raylib_ps2_effects.elf` (`effects.c`) draws a scene with each effect (D-pad up/down
-changes the pixel size); the same source builds on desktop with the GLSL shaders of
-`examples/shaders`. The effects use small render targets in VRAM (bloom: 3, at 1/2 and 1/4 of the size), freed when the
-last effect is unloaded.
+changes the pixel size), plus grayscale drawn inside a render texture; the same source
+builds on desktop with the GLSL shaders of `examples/shaders`. The effects use small
+render targets in VRAM (bloom: 3, at 1/2 and 1/4 of the size; color effects: two strips
+32 rows high), freed when the last effect is unloaded.
 
-Not available: effects that need per-pixel math (grayscale, color curves...).
+Not available: effects that read other pixels with per-pixel math (sobel, fisheye...)
+or mix the channels non-linearly (`color_correction` saturation).
 
 ## Blend modes
 `BeginBlendMode()` works with `BLEND_ALPHA`, `BLEND_ADDITIVE`, `BLEND_ADD_COLORS`,

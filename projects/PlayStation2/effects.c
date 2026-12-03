@@ -6,8 +6,9 @@
 *   On PS2 the files in resources/shaders/ps2 name effects made with the GS, which has
 *   no programmable pixel stage (see src/platforms/rlgl_effects_playstation2.c).
 *
-*   A scene is drawn into a render texture, then drawn 4 times: without shader, with
-*   bloom, with blur and with the pixelizer (D-pad up/down changes its pixel size).
+*   A scene is drawn into a render texture, then drawn 8 times: without shader, with
+*   bloom, blur, pixelizer (D-pad up/down changes its pixel size), grayscale,
+*   posterization, predator, and grayscale drawn inside a render texture.
 *
 ********************************************************************************************/
 
@@ -29,13 +30,15 @@ static void DrawScene(float time)
 
     // Checkerboard floor: shows the pixelizer and the blur
     for (int y = 0; y < 4; y++)
-        for (int x = 0; x < 20; x++)
+        for (int x = 0; x < 10; x++)
             DrawRectangle(x*16, 160 + y*16, 16, 16, ((x + y) % 2)? (Color){ 200, 60, 40, 255 } : (Color){ 240, 220, 200, 255 });
 
-    // Bright shapes: show the bloom
-    DrawCircle(80 + (int)(40.0f*sinf(time)), 80, 30, YELLOW);
-    DrawRectangle(180, 50, 100, 60, WHITE);
-    DrawText("raylib", 190, 120, 20, SKYBLUE);
+    // Bright shapes: show the bloom; colors: show the color effects
+    DrawCircle(45 + (int)(20.0f*sinf(time)), 50, 25, YELLOW);
+    DrawRectangle(90, 30, 55, 50, WHITE);
+    DrawRectangle(10, 95, 40, 30, (Color){ 0, 160, 80, 255 });
+    DrawRectangle(60, 95, 40, 30, (Color){ 230, 40, 50, 255 });
+    DrawText("raylib", 105, 100, 10, SKYBLUE);
 }
 
 int main(void)
@@ -44,15 +47,25 @@ int main(void)
     SetTargetFPS(60);
 
     const int width = GetScreenWidth(), height = GetScreenHeight();
+    const int pw = width/4, ph = height/2;     // 8 panels
 
     Shader bloom = LoadShader(0, "resources/shaders/" SHADER_DIR "/bloom.fs");
     Shader blur = LoadShader(0, "resources/shaders/" SHADER_DIR "/blur.fs");
     Shader pixelizer = LoadShader(0, "resources/shaders/" SHADER_DIR "/pixelizer.fs");
+    Shader grayscale = LoadShader(0, "resources/shaders/" SHADER_DIR "/grayscale.fs");
+    Shader posterization = LoadShader(0, "resources/shaders/" SHADER_DIR "/posterization.fs");
+    Shader predator = LoadShader(0, "resources/shaders/" SHADER_DIR "/predator.fs");
     int pixelSizeLoc[2] = { GetShaderLocation(pixelizer, "pixelWidth"), GetShaderLocation(pixelizer, "pixelHeight") };
     float pixelSize = 8.0f;
 
-    RenderTexture2D scene = LoadRenderTexture(width/2, height/2);
-    Rectangle source = { 0, 0, (float)scene.texture.width, (float)-scene.texture.height };
+    RenderTexture2D scene = LoadRenderTexture(pw, ph);
+    RenderTexture2D target = LoadRenderTexture(pw, ph);    // An effect drawn into a render texture
+    Rectangle source = { 0, 0, (float)pw, (float)-ph };
+
+    struct { Shader *shader; const char *name; } panels[7] = {
+        { NULL, "none" }, { &bloom, "bloom" }, { &blur, "blur" }, { &pixelizer, "pixelizer" },
+        { &grayscale, "grayscale" }, { &posterization, "posterization" }, { &predator, "predator" },
+    };
 
     float time = 0.0f;
 
@@ -68,32 +81,41 @@ int main(void)
             DrawScene(time);
         EndTextureMode();
 
+        // Grayscale inside a render texture, then drawn as the last panel
+        BeginTextureMode(target);
+            ClearBackground(BLACK);
+            BeginShaderMode(grayscale);
+                DrawTextureRec(scene.texture, source, (Vector2){ 0, 0 }, WHITE);
+            EndShaderMode();
+        EndTextureMode();
+
         BeginDrawing();
             ClearBackground(BLACK);
 
-            DrawTextureRec(scene.texture, source, (Vector2){ 0, 0 }, WHITE);
+            for (int i = 0; i < 7; i++)
+            {
+                Vector2 position = { (float)((i%4)*pw), (float)((i/4)*ph) };
+                if (panels[i].shader != NULL) BeginShaderMode(*panels[i].shader);
+                DrawTextureRec(scene.texture, source, position, WHITE);
+                if (panels[i].shader != NULL) EndShaderMode();
+            }
+            DrawTextureRec(target.texture, source, (Vector2){ (float)(3*pw), (float)ph }, WHITE);
 
-            BeginShaderMode(bloom);
-                DrawTextureRec(scene.texture, source, (Vector2){ (float)width/2, 0 }, WHITE);
-            EndShaderMode();
-
-            BeginShaderMode(blur);
-                DrawTextureRec(scene.texture, source, (Vector2){ 0, (float)height/2 }, WHITE);
-            EndShaderMode();
-
-            BeginShaderMode(pixelizer);
-                DrawTextureRec(scene.texture, source, (Vector2){ (float)width/2, (float)height/2 }, WHITE);
-            EndShaderMode();
-
-            DrawText("none", 8, 8, 10, RAYWHITE);
-            DrawText("bloom", width/2 + 8, 8, 10, RAYWHITE);
-            DrawText("blur", 8, height/2 + 8, 10, RAYWHITE);
-            DrawText(TextFormat("pixelizer %i", (int)pixelSize), width/2 + 8, height/2 + 8, 10, RAYWHITE);
+            for (int i = 0; i < 7; i++)
+            {
+                const char *label = (i == 3)? TextFormat("pixelizer %i", (int)pixelSize) : panels[i].name;
+                DrawText(label, (i%4)*pw + 6, (i/4)*ph + 6, 10, RAYWHITE);
+            }
+            DrawText("render texture", 3*pw + 6, ph + 6, 10, RAYWHITE);
             DrawFPS(width - 90, height - 20);
         EndDrawing();
     }
 
+    UnloadRenderTexture(target);
     UnloadRenderTexture(scene);
+    UnloadShader(predator);
+    UnloadShader(posterization);
+    UnloadShader(grayscale);
     UnloadShader(pixelizer);
     UnloadShader(blur);
     UnloadShader(bloom);

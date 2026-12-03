@@ -165,18 +165,22 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Shaders on PS2: resources/shaders/ps2/*.fs describe GS effects (bloom,
-      # blur, pixelizer) applied to the quadrants of the sample. The bloom
-      # brightens the background of its quadrant
+      # blur, pixelizer, grayscale, posterization, predator) applied to the
+      # panels of the sample. The bloom brightens the background of its panel,
+      # the color effects change the colors of the floor/background
       - name: Run shader effects sample
         if: env.PS2_BIOS_KEY != ''
         run: |
           ./ci/run-pcsx2.sh elf/raylib_ps2_effects.elf screenshot_effects.png 20
-          for fx in bloom blur pixelizer; do
+          for fx in bloom blur pixelizer grayscale posterization predator; do
             grep -q "PS2 effect \"$fx\" loaded" screenshot_effects.log || { echo "effect $fx not loaded"; exit 1; }
           done
           python3 ci/check-screenshot.py screenshot_effects.png \
             scene_background=20,30,60:60000 \
-            bloom_background=35,55,115:20000
+            bloom_background=35,55,115:20000 \
+            grayscale_floor=100,100,100:10000 \
+            posterization_floor=204,204,158:3000 \
+            predator_background=74,74,181:20000
 
       - name: Remove BIOS
         if: always() && env.PS2_BIOS_KEY != ''

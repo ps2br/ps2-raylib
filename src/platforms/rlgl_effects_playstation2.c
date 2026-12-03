@@ -21,12 +21,21 @@
 *       bloom       the image + its blur (as bloom.fs), uniform: intensity (1.0)
 *       blur        blurred image (as blur.fs)
 *       pixelizer   big pixels (as pixelizer.fs), uniforms: pixelWidth, pixelHeight (5.0)
+*       grayscale   gray image (as grayscale.fs, NTSC weights)
+*       posterization  fewer colors per channel (as posterization.fs), uniforms:
+*                   numColors (8.0), gamma (0.6)
+*       predator    blue-yellow-red heat colors from the luminance (as predator.fs)
+*
+*   The color effects read each channel of the image through color tables (ps2-gl
+*   GL_PS2_channel_lut): out = table_red[R] + table_green[G] + table_blue[B]. Any effect
+*   that is a sum of per-channel functions (color matrices, curves) fits; the result is
+*   opaque, like the raylib shaders.
 *
 *   Any other shader loads as a shader that does nothing: the game runs without the effect.
 *
 *   Included in the rlgl implementation (GRAPHICS_API_OPENGL_11 + PLATFORM_PLAYSTATION2),
-*   uses ps2-gl and its GL_EXT_framebuffer_object, GL_PS2_screen_texture and
-*   GL_PS2_draw_bounds extensions.
+*   uses ps2-gl and its GL_EXT_framebuffer_object, GL_PS2_screen_texture,
+*   GL_PS2_draw_bounds and GL_PS2_channel_lut extensions.
 *
 **********************************************************************************************/
 
@@ -40,6 +49,9 @@ typedef enum {
     RLPS2_EFFECT_BLOOM,
     RLPS2_EFFECT_BLUR,
     RLPS2_EFFECT_PIXELIZER,
+    RLPS2_EFFECT_GRAYSCALE,
+    RLPS2_EFFECT_POSTERIZATION,
+    RLPS2_EFFECT_PREDATOR,
 } rlPs2EffectType;
 
 typedef struct {
@@ -53,6 +65,9 @@ static const rlPs2EffectInfo rlPs2Effects[] = {
     { "bloom", RLPS2_EFFECT_BLOOM, { "intensity" }, { 1.0f } },
     { "blur", RLPS2_EFFECT_BLUR, { 0 }, { 0 } },
     { "pixelizer", RLPS2_EFFECT_PIXELIZER, { "pixelWidth", "pixelHeight" }, { 5.0f, 5.0f } },
+    { "grayscale", RLPS2_EFFECT_GRAYSCALE, { 0 }, { 0 } },
+    { "posterization", RLPS2_EFFECT_POSTERIZATION, { "numColors", "gamma" }, { 8.0f, 0.6f } },
+    { "predator", RLPS2_EFFECT_PREDATOR, { 0 }, { 0 } },
 };
 
 typedef struct {
@@ -65,7 +80,9 @@ typedef struct {
 #define RLPS2_TARGET_BLOOM      0   // and 1
 #define RLPS2_TARGET_BLUR       2
 #define RLPS2_TARGET_PIXELIZER  3
-#define RLPS2_MAX_TARGETS       4
+#define RLPS2_TARGET_COLOR      4   // and 5: strips of the image for the color tables
+#define RLPS2_MAX_TARGETS       6
+#define RLPS2_STRIP_HEIGHT      32  // Rows per strip (one GS page)
 typedef struct {
     unsigned int fbo, tex;
     int width, height;
@@ -304,12 +321,6 @@ static void rlPs2Pass(unsigned int fbo, int fboWidth, int fboHeight,
     }
     else glDisable(GL_BLEND);
 
-    // The GS samples the texture near the top-left corner of each pixel, not at its
-    // center: the source moves so nothing shifts (it would add up over the passes).
-    // Measured: 3/4 of a destination pixel, a bilinear 1:1 copy is then exact
-    sx += 0.75f*sw/dw;
-    sy += 0.75f*sh/dh;
-
     float u0 = sx/texWidth, v0 = sy/texHeight;
     float u1 = (sx + sw)/texWidth, v1 = (sy + sh)/texHeight;
 
@@ -321,6 +332,90 @@ static void rlPs2Pass(unsigned int fbo, int fboWidth, int fboHeight,
         glTexCoord2f(u1, v1); glVertex2f(dx + dw, dy + dh);
         glTexCoord2f(u1, v0); glVertex2f(dx + dw, dy);
     glEnd();
+}
+
+static unsigned char rlPs2Clamp255(float value)
+{
+    return (value <= 0.0f)? 0 : (value >= 255.0f)? 255 : (unsigned char)(value + 0.5f);
+}
+
+// Color tables of GL_PS2_channel_lut: 256 RGBA colors per source channel (red, green, blue)
+typedef unsigned char rlPs2ColorTables[3][256*4];
+
+// Tables of a color matrix: out = R*m[0] + G*m[1] + B*m[2] (rows: weights of the source channel)
+static void rlPs2MatrixTables(rlPs2ColorTables tables, const float m[3][3])
+{
+    for (int ch = 0; ch < 3; ch++)
+    {
+        for (int i = 0; i < 256; i++)
+        {
+            for (int k = 0; k < 3; k++) tables[ch][i*4 + k] = rlPs2Clamp255(m[ch][k]*(float)i);
+            tables[ch][i*4 + 3] = (ch == 0)? 255 : 0;  // Opaque (alphas are added too)
+        }
+    }
+}
+
+static void rlPs2SetTables(rlPs2ColorTables tables)
+{
+    glChannelLutPS2(GL_RED, tables[0]);
+    glChannelLutPS2(GL_GREEN, tables[1]);
+    glChannelLutPS2(GL_BLUE, tables[2]);
+}
+
+// Draws the rectangle of the source texture through the color tables (then through the second
+// tables, if any) into the framebuffer. Strip by strip: an image can't be read and drawn at
+// the same time, and strips need little VRAM
+static void rlPs2ApplyColorTables(unsigned int fbo, int width, int height, unsigned int source,
+                                  int x, int y, int w, int h,
+                                  rlPs2ColorTables first, rlPs2ColorTables second)
+{
+    int sh = (h < RLPS2_STRIP_HEIGHT)? h : RLPS2_STRIP_HEIGHT;
+    unsigned int a = rlPs2GetTarget(RLPS2_TARGET_COLOR, w, sh);
+    unsigned int b = (a != 0)? rlPs2GetTarget(RLPS2_TARGET_COLOR + 1, w, sh) : 0;
+    if (b == 0) return;
+    unsigned int ta = rlPs2Fx.targets[RLPS2_TARGET_COLOR].tex, tb = rlPs2Fx.targets[RLPS2_TARGET_COLOR + 1].tex;
+
+    rlPs2SetFilter(ta, GL_NEAREST);
+    rlPs2SetFilter(tb, GL_NEAREST);
+    if (source == rlPs2Fx.screenTexture) rlPs2SetFilter(source, GL_NEAREST);
+
+    // 16-bit render textures can't be read by channel: copied to a 32-bit strip first
+    bool copy = false;
+
+    for (int row = 0; row < h; row += sh)
+    {
+        int rh = ((h - row) < sh)? (h - row) : sh;
+
+        rlPs2SetTables(first);
+        glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, a);
+        glGetError();
+        if (!copy)
+        {
+            glBindTexture(GL_TEXTURE_2D, source);
+            glDrawChannelLutPS2(x, y + row, w, rh, 0, 0);
+            if (glGetError() != GL_NO_ERROR) copy = true;
+        }
+        if (copy)
+        {
+            rlPs2Pass(b, w, sh, source, width, height, x, y + row, w, rh, 0, 0, w, rh, 1.0f, false);
+            glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, a);
+            glBindTexture(GL_TEXTURE_2D, tb);
+            glDrawChannelLutPS2(0, 0, w, rh, 0, 0);
+            if (glGetError() != GL_NO_ERROR) return;
+        }
+
+        unsigned int result = ta;
+        if (second != NULL)
+        {
+            rlPs2SetTables(second);
+            glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, b);
+            glBindTexture(GL_TEXTURE_2D, ta);
+            glDrawChannelLutPS2(0, 0, w, rh, 0, 0);
+            result = tb;
+        }
+
+        rlPs2Pass(fbo, width, height, result, w, sh, 0, 0, w, rh, x, y + row, w, rh, 1.0f, false);
+    }
 }
 
 // Applies an effect to the rectangle rect (x, y, width, height) of the current framebuffer
@@ -429,6 +524,52 @@ static void rlPs2ApplyEffect(const rlPs2Effect *effect, const GLint *rect)
             rlPs2SetFilter(ta, GL_NEAREST);
             rlPs2Pass(a, bw, bh, source, width, height, x, y, bw*pw, bh*ph, 0, 0, bw, bh, 1.0f, false);
             rlPs2Pass(fbo, width, height, ta, bw, bh, 0, 0, bw, bh, x, y, bw*pw, bh*ph, 1.0f, false);
+        } break;
+        case RLPS2_EFFECT_GRAYSCALE:
+        {
+            static const float m[3][3] = {
+                { 0.299f, 0.299f, 0.299f }, { 0.587f, 0.587f, 0.587f }, { 0.114f, 0.114f, 0.114f } };
+            static rlPs2ColorTables tables;
+            rlPs2MatrixTables(tables, m);
+            rlPs2ApplyColorTables(fbo, width, height, source, rect[0], rect[1], rect[2], rect[3], tables, NULL);
+        } break;
+        case RLPS2_EFFECT_POSTERIZATION:
+        {
+            // Each channel on its own: c = pow(floor(pow(c, gamma)*numColors)/numColors, 1/gamma)
+            float numColors = (effect->params[0] >= 1.0f)? effect->params[0] : 1.0f;
+            float gamma = (effect->params[1] > 0.0f)? effect->params[1] : 1.0f;
+            static rlPs2ColorTables tables;
+            memset(tables, 0, sizeof(tables));
+            for (int i = 0; i < 256; i++)
+            {
+                float c = floorf(powf(i/255.0f, gamma)*numColors)/numColors;
+                unsigned char v = rlPs2Clamp255(powf(c, 1.0f/gamma)*255.0f);
+                for (int ch = 0; ch < 3; ch++) tables[ch][i*4 + ch] = v;
+                tables[0][i*4 + 3] = 255;
+            }
+            rlPs2ApplyColorTables(fbo, width, height, source, rect[0], rect[1], rect[2], rect[3], tables, NULL);
+        } break;
+        case RLPS2_EFFECT_PREDATOR:
+        {
+            // Luminance (r + g + b)/3 in every channel, then the red channel through the
+            // blue -> yellow -> red colors
+            static const float m[3][3] = {
+                { 1/3.0f, 1/3.0f, 1/3.0f }, { 1/3.0f, 1/3.0f, 1/3.0f }, { 1/3.0f, 1/3.0f, 1/3.0f } };
+            static rlPs2ColorTables lum, heat;
+            rlPs2MatrixTables(lum, m);
+            memset(heat, 0, sizeof(heat));
+            for (int i = 0; i < 256; i++)
+            {
+                float l = i/255.0f;
+                float r, g, b;
+                if (l < 0.5f) { float t = l/0.5f; r = t; g = t; b = 1.0f - t; }
+                else { float t = (l - 0.5f)/0.5f; r = 1.0f; g = 1.0f - t; b = 0.0f; }
+                heat[0][i*4 + 0] = rlPs2Clamp255(r*255.0f);
+                heat[0][i*4 + 1] = rlPs2Clamp255(g*255.0f);
+                heat[0][i*4 + 2] = rlPs2Clamp255(b*255.0f);
+                heat[0][i*4 + 3] = 255;
+            }
+            rlPs2ApplyColorTables(fbo, width, height, source, rect[0], rect[1], rect[2], rect[3], lum, heat);
         } break;
         default: break;
     }
