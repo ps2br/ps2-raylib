@@ -145,6 +145,19 @@ int main(void)
                          (abs(additive.r - 200) <= 1) && (abs(additive.b - 200) <= 1) &&
                          (abs(subtract.r - 160) <= 1) && (abs(subtract.g - 80) <= 1) && (abs(subtract.b - 20) <= 1);
                 UnloadImage(screen);
+
+                // Textures read back: from RAM (the checkerboard), from VRAM (the render
+                // texture, rows bottom-up like OpenGL: its gold top is the last rows)
+                Image checker = LoadImageFromTexture(texture);
+                Image rendered = LoadImageFromTexture(target.texture);
+                Color c0 = GetImageColor(checker, 0, 0), c1 = GetImageColor(checker, 8, 0);
+                Color top = GetImageColor(rendered, 2, 60), sky = GetImageColor(rendered, 2, 30);
+                readOk = readOk && (c0.r == 230) && (c0.g == 41) && (c1.r == 255) && (c1.g == 255) &&
+                         (top.r == 255) && (top.g == 203) && (top.b == 0) &&
+                         (sky.r == 102) && (sky.g == 191) && (sky.b == 255);
+                UnloadImage(rendered);
+                UnloadImage(checker);
+
                 TakeScreenshot("raylib_ps2_screenshot.png");
                 readOk = readOk && FileExists("raylib_ps2_screenshot.png");
             }
