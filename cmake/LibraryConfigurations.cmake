@@ -231,18 +231,29 @@ elseif ("${PLATFORM}" STREQUAL "Memory")
         set(LIBS_PRIVATE winmm)
     endif()
 elseif ("${PLATFORM}" STREQUAL "PS2")
+    # PlayStation 2 (PS2SDK): OpenGL 1.1 provided by ps2br/ps2-gl over gsKit
+    # NOTE: requires the ps2dev CMake toolchain (ps2br/ps2-kit cmake/ps2.toolchain.cmake)
     set(PLATFORM_CPP "PLATFORM_PLAYSTATION2")
     set(GRAPHICS     "GRAPHICS_API_OPENGL_11")
 
-    # Disable AUDIO
-    # TODO: implement raylib Audio with PS2 drivers
-    set(SUPPORT_MODULE_RAUDIO OFF)
-    set(USE_AUDIO OFF)
+    # Audio goes through a miniaudio custom backend over audsrv
+    # (src/platforms/raudio_playstation2.c)
+    # IOP modules (files, pads, audio) come from ps2_drivers (ps2sdk-ports),
+    # which embeds the IRX images
 
-    # Disable Models
-    # TODO: fix M3D errors
-    set(SUPPORT_MODULE_RMODELS OFF)
-    set(USE_MODELS OFF)
+    # Optional location of ps2gl when it is not installed in $PS2SDK/ports
+    # NOTE: ps2sdk-ports already ships ps2dev/ps2gl as libps2gl.a with headers in
+    # include/ps2gl, so the include dir must come first and the library is linked
+    # by full path, otherwise the toolchain -L$PS2SDK/ports/lib picks the wrong one
+    set(PS2GL_ROOT "" CACHE PATH "ps2br/ps2-gl install prefix")
+    if (PS2GL_ROOT)
+        include_directories(BEFORE "${PS2GL_ROOT}/include")
+        set(PS2GL_LIBRARY "${PS2GL_ROOT}/lib/libps2gl.a")
+    else ()
+        set(PS2GL_LIBRARY ps2gl)
+    endif ()
+
+    set(LIBS_PRIVATE ${PS2GL_LIBRARY} gskit_toolkit gskit dmakit ps2_drivers fileXio mc cdvd mtap pad audsrv poweroff patches atomic m)
 endif ()
 
 if (NOT ${OPENGL_VERSION} MATCHES "OFF")

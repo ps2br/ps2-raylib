@@ -1,0 +1,188 @@
+name: Build raylib - PlayStation 2
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/**'
+      - 'cmake/**'
+      - 'projects/PlayStation2/**'
+      - 'ci/**'
+      - '.github/workflows/build_ps2.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'cmake/**'
+      - 'projects/PlayStation2/**'
+      - 'ci/**'
+      - '.github/workflows/build_ps2.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ps2dev/ps2dev:latest
+    steps:
+      - name: Install build dependencies
+        run: apk add --no-cache build-base cmake git pkgconf
+
+      - uses: actions/checkout@v4
+
+      # ps2-gs (gsKit fork): same branch name when it exists there, default
+      # branch otherwise; installed over the gsKit of the image
+      - name: Build ps2-gs
+        run: |
+          BRANCH="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          git clone --depth 1 -b "$BRANCH" https://github.com/ps2br/ps2-gs ../ps2-gs 2>/dev/null \
+            || git clone --depth 1 https://github.com/ps2br/ps2-gs ../ps2-gs
+          git -C ../ps2-gs log --oneline -1
+          make -C ../ps2-gs install >/dev/null
+
+      # ps2-gl/ps2-kit: same branch name when it exists there, default branch otherwise
+      - name: Get ps2-gl and ps2-kit
+        run: |
+          BRANCH="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          for repo in ps2-gl ps2-kit; do
+            git clone --depth 1 -b "$BRANCH" "https://github.com/ps2br/$repo" "../$repo" 2>/dev/null \
+              || git clone --depth 1 "https://github.com/ps2br/$repo" "../$repo"
+            git -C "../$repo" log --oneline -1
+          done
+
+      - name: Build ps2-gl
+        run: |
+          cmake -S ../ps2-gl -B ../ps2-gl/build -DCMAKE_TOOLCHAIN_FILE=cmake/ps2dev.cmake
+          cmake --build ../ps2-gl/build
+          cmake --install ../ps2-gl/build --prefix "$PWD/../ps2gl-prefix"
+
+      - name: Build raylib and the PS2 sample
+        run: |
+          cmake -S projects/PlayStation2 -B build \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/../ps2-kit/cmake/ps2.toolchain.cmake" \
+            -DPS2GL_ROOT="$PWD/../ps2gl-prefix"
+          cmake --build build -j"$(nproc)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raylib_ps2
+          path: |
+            build/raylib_ps2.elf
+            build/raylib_ps2_bench.elf
+            build/raylib_ps2_effects.elf
+            build/resources
+
+  # Runs the sample on PCSX2 and checks a screenshot.
+  # The BIOS is stored encrypted (ci/ps2-bios.bin.gpg), the key is the
+  # PS2_BIOS_KEY secret; without it (i.e. pull requests from forks) the job is skipped.
+  emulator:
+    needs: build
+    runs-on: ubuntu-24.04
+    env:
+      PS2_BIOS_KEY: ${{ secrets.PS2_BIOS_KEY }}
+      PCSX2_VERSION: v2.8.2
+    steps:
+      - uses: actions/checkout@v4
+        if: env.PS2_BIOS_KEY != ''
+
+      - uses: actions/download-artifact@v4
+        if: env.PS2_BIOS_KEY != ''
+        with:
+          name: raylib_ps2
+          path: elf
+
+      - name: Install emulator dependencies
+        if: env.PS2_BIOS_KEY != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb x11-utils xdotool imagemagick python3-pil \
+            libegl1 libopengl0 libgl1-mesa-dri libglx-mesa0 libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 libxcb-xkb1
+
+      - name: Install PCSX2
+        if: env.PS2_BIOS_KEY != ''
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSL -o pcsx2.AppImage \
+            "https://github.com/PCSX2/pcsx2/releases/download/${PCSX2_VERSION}/pcsx2-${PCSX2_VERSION}-linux-appimage-x64-Qt.AppImage"
+          chmod +x pcsx2.AppImage
+          ./pcsx2.AppImage --appimage-extract >/dev/null
+          echo "PCSX2=$RUNNER_TEMP/squashfs-root/usr/bin/pcsx2-qt" >> "$GITHUB_ENV"
+
+      - name: Decrypt BIOS
+        if: env.PS2_BIOS_KEY != ''
+        run: |
+          gpg --batch --quiet --pinentry-mode loopback --passphrase "$PS2_BIOS_KEY" \
+            --decrypt ci/ps2-bios.bin.gpg > "$RUNNER_TEMP/ps2-bios.bin"
+          echo "PS2_BIOS=$RUNNER_TEMP/ps2-bios.bin" >> "$GITHUB_ENV"
+
+      - name: Run sample
+        if: env.PS2_BIOS_KEY != ''
+        run: ./ci/run-pcsx2.sh elf/raylib_ps2.elf screenshot.png 25
+
+      - name: Check screenshot
+        if: env.PS2_BIOS_KEY != ''
+        run: |
+          # RAYWHITE background, red/blue cubes, green circle and the purple
+          # square drawn once the start-up tone has been completely played
+          # (only happens if the audio thread consumes samples in real time),
+          # resources/ps2_logo.png loaded from host: and the lime bar drawn when
+          # a text file written next to the ELF is read back
+          python3 ci/check-screenshot.py screenshot.png \
+            background=245,245,245:100000 \
+            red_cube=230,41,55:20000 \
+            blue_cube=0,121,241:8000 \
+            green_circle=0,228,48:2000 \
+            audio_done=200,122,255:2000 \
+            png_from_file=0,170,170:2000 \
+            file_write_read=0,158,47:800 \
+            render_texture_clear=102,191,255:3000 \
+            render_texture_2d=255,203,0:1500 \
+            render_texture_3d=135,60,190:2000
+
+      - name: Run sample holding Cross
+        if: env.PS2_BIOS_KEY != ''
+        run: ./ci/run-pcsx2.sh elf/raylib_ps2.elf screenshot_cross.png 25 k
+
+      # FPS (capped by the vsync) and EE time per frame of fixed scenes.
+      # NOTE: PCSX2 timing is close to, not the same as, a real console
+      - name: Benchmark
+        if: env.PS2_BIOS_KEY != ''
+        run: |
+          ./ci/run-pcsx2.sh elf/raylib_ps2_bench.elf screenshot_bench.png 40
+          grep -q "BENCH done" screenshot_bench.log || { echo "benchmark did not finish"; exit 1; }
+          {
+            echo "### PS2 benchmark (PCSX2)"
+            echo ""
+            echo "| Scene | Load | FPS | EE ms/frame (avg) | EE ms/frame (max) | Audio thread ms/frame |"
+            echo "|---|---|---|---|---|---|"
+            grep -o "BENCH scene=.*" screenshot_bench.log | sed -E \
+              's/BENCH scene=([^ ]+) load=([^ ]+) frames=[^ ]+ fps=([^ ]+) cpu_avg_ms=([^ ]+) cpu_max_ms=([^ ]+) audio_ms=([^ ]+)/| \1 | \2 | \3 | \4 | \5 | \6 |/'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Shaders on PS2: resources/shaders/ps2/*.fs describe GS effects (bloom,
+      # blur, pixelizer) applied to the quadrants of the sample. The bloom
+      # brightens the background of its quadrant
+      - name: Run shader effects sample
+        if: env.PS2_BIOS_KEY != ''
+        run: |
+          ./ci/run-pcsx2.sh elf/raylib_ps2_effects.elf screenshot_effects.png 20
+          for fx in bloom blur pixelizer; do
+            grep -q "PS2 effect \"$fx\" loaded" screenshot_effects.log || { echo "effect $fx not loaded"; exit 1; }
+          done
+          python3 ci/check-screenshot.py screenshot_effects.png \
+            scene_background=20,30,60:60000 \
+            bloom_background=35,55,115:20000
+
+      - name: Remove BIOS
+        if: always() && env.PS2_BIOS_KEY != ''
+        run: rm -f "$RUNNER_TEMP/ps2-bios.bin"
+
+      - uses: actions/upload-artifact@v4
+        if: always() && env.PS2_BIOS_KEY != ''
+        with:
+          name: pcsx2-screenshots
+          path: |
+            screenshot*.png
+            screenshot*.log

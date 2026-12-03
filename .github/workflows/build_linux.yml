@@ -67,7 +67,6 @@ jobs:
         cd ${{ env.RELEASE_NAME }}
         mkdir include
         mkdir lib
-        cd ../../../raylib
         # ${{ matrix.ARCH }}-linux-gnu-gcc -v
 
     - name: Setup Environment (x86)

@@ -226,21 +226,13 @@ extern void LoadFontDefault(void)
                             5, 5, 5, 5, 5, 5, 9, 5, 5, 5, 5, 5, 2, 2, 3, 3, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 3, 5 };
 
     // Re-construct image from defaultFontData and generate OpenGL texture
-#ifdef PLATFORM_PLAYSTATION2
-#define BYTES_PER_PIXEL 4
-#define FORMAT PIXELFORMAT_UNCOMPRESSED_R8G8B8A8
-#else
-#define BYTES_PER_PIXEL 2
-#define FORMAT PIXELFORMAT_UNCOMPRESSED_GRAY_ALPHA
-#endif
-
     //----------------------------------------------------------------------
     Image imFont = {
-        .data = RL_CALLOC(128*128, BYTES_PER_PIXEL),
+        .data = RL_CALLOC(128*128, 2),  // 2 bytes per pixel (gray + alpha)
         .width = 128,
         .height = 128,
         .mipmaps = 1,
-        .format = FORMAT
+        .format = PIXELFORMAT_UNCOMPRESSED_GRAY_ALPHA
     };
 
     // Fill image.data with defaultFontData (convert from bit to pixel!)
@@ -250,22 +242,14 @@ extern void LoadFontDefault(void)
         {
             if (BIT_CHECK(defaultFontData[counter], j))
             {
-                // considering data as little-endian
-#if BYTES_PER_PIXEL == 2
                 // NOTE: Unreferencing data as short, so,
+                // considering data as little-endian (alpha + gray)
                 ((unsigned short *)imFont.data)[i + j] = 0xffff;
-#else
-                ((unsigned int*)imFont.data)[i+j]=0xffffffff;
-#endif
             }
             else
             {
-#if BYTES_PER_PIXEL == 2
                 ((unsigned char *)imFont.data)[(i + j)*sizeof(short)] = 0xff;
                 ((unsigned char *)imFont.data)[(i + j)*sizeof(short) + 1] = 0x00;
-#else
-                ((unsigned int *)imFont.data)[i+j] = 0x000000ff;
-#endif
             }
         }
 
@@ -1206,7 +1190,7 @@ void DrawFPS(int posX, int posY)
 // Draw text (using default font)
 // NOTE: fontSize work like in any drawing program but if fontSize is lower than font-base-size, then font-base-size is used
 // NOTE: chars spacing is proportional to fontSize
-void DrawText(const char *text, int posX, int posY, int fontSize, Color color)
+RL_HOT_PATH void DrawText(const char *text, int posX, int posY, int fontSize, Color color)
 {
     // Check if default font has been loaded
     if (GetFontDefault().texture.id != 0)
@@ -1223,7 +1207,7 @@ void DrawText(const char *text, int posX, int posY, int fontSize, Color color)
 
 // Draw text using Font
 // NOTE: chars spacing is NOT proportional to fontSize
-void DrawTextEx(Font font, const char *text, Vector2 position, float fontSize, float spacing, Color tint)
+RL_HOT_PATH void DrawTextEx(Font font, const char *text, Vector2 position, float fontSize, float spacing, Color tint)
 {
     if (font.texture.id == 0) font = GetFontDefault();  // Security check in case of not valid font
 
@@ -1277,7 +1261,7 @@ void DrawTextPro(Font font, const char *text, Vector2 position, Vector2 origin, 
 }
 
 // Draw one character (codepoint)
-void DrawTextCodepoint(Font font, int codepoint, Vector2 position, float fontSize, Color tint)
+RL_HOT_PATH void DrawTextCodepoint(Font font, int codepoint, Vector2 position, float fontSize, Color tint)
 {
     // Character index position in sprite font
     // NOTE: In case a codepoint is not available in the font, index returned points to '?'
@@ -1470,13 +1454,18 @@ Vector2 MeasureTextCodepoints(Font font, const int *codepoints, int length, floa
 
 // Get index position for a unicode character on font
 // NOTE: If codepoint is not found in the font it fallbacks to '?'
-int GetGlyphIndex(Font font, int codepoint)
+RL_HOT_PATH int GetGlyphIndex(Font font, int codepoint)
 {
     int index = 0;
     if (!IsFontValid(font)) return index;
 
 #define SUPPORT_UNORDERED_CHARSET
 #if defined(SUPPORT_UNORDERED_CHARSET)
+    // Fast path: charsets starting at 32 in order (default font, LoadFont*() with
+    // codepoints NULL) have the glyph of a codepoint at index codepoint - 32
+    int guess = codepoint - 32;
+    if ((guess >= 0) && (guess < font.glyphCount) && (font.glyphs[guess].value == codepoint)) return guess;
+
     int fallbackIndex = 0;      // Get index of fallback glyph '?'
 
     // Look for character index in the unordered charset
@@ -2536,7 +2525,7 @@ int GetCodepoint(const char *text, int *codepointSize)
 }
 
 // Get next codepoint in a byte sequence and bytes processed
-int GetCodepointNext(const char *text, int *codepointSize)
+RL_HOT_PATH int GetCodepointNext(const char *text, int *codepointSize)
 {
     const char *ptr = text;
     int codepoint = 0x3f;       // Codepoint (defaults to '?')

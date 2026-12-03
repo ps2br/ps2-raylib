@@ -10,7 +10,6 @@ include(JoinPaths)
 # also selects the proper graphics API and version for that platform
 # Produces a variable LIBS_PRIVATE that will be used later
 # <trindadedev>: moved to top to setup the platforms before everything
-#   when PS2 it may disable AUDIO and 3D Models.
 include(LibraryConfigurations)
 
 # Sets build type if not set by now

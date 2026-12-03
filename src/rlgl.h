@@ -755,11 +755,6 @@ RLAPI void rlDrawVertexArrayInstanced(int offset, int count, int instances); // 
 RLAPI void rlDrawVertexArrayElementsInstanced(int offset, int count, const void *buffer, int instances); // Draw vertex array elements with instancing
 
 // Textures management
-// <trindadedev>: TODO: implement for PS2
-#ifdef PLATFORM_PLAYSTATION2
-void PS2_rlLoadTexture(unsigned int id, const void *data, int width, int height);
-#endif
-
 RLAPI unsigned int rlLoadTexture(const void *data, int width, int height, int format, int mipmapCount); // Load texture data
 RLAPI unsigned int rlLoadTextureDepth(int width, int height, bool useRenderBuffer); // Load depth texture/renderbuffer (to be attached to fbo)
 RLAPI unsigned int rlLoadTextureCubemap(const void *data, int size, int format, int mipmapCount); // Load texture cubemap data
@@ -839,6 +834,11 @@ RLAPI void rlLoadDrawQuad(void);     // Load and draw a quad
 
 #if defined(RLGL_IMPLEMENTATION)
 
+// Per primitive functions, grouped in one section on PS2 (see config.h)
+#ifndef RL_HOT_PATH
+    #define RL_HOT_PATH
+#endif
+
 // Expose OpenGL functions from glad in raylib
 #if defined(BUILD_LIBTYPE_SHARED)
     #define GLAD_API_CALL_EXPORT
@@ -872,6 +872,51 @@ RLAPI void rlLoadDrawQuad(void);     // Load and draw a quad
             #endif
 
             #include <GL/gl.h>          // OpenGL 1.1 library
+
+            #if defined(PLATFORM_PLAYSTATION2)
+                // ps2-gl: render to texture with GL_EXT_framebuffer_object,
+                // used through the core names of the framebuffer functions
+                #include <ps2gl/framebuffer.h>
+                #define RLGL_FRAMEBUFFER_EXT
+                #define glGenFramebuffers glGenFramebuffersEXT
+                #define glDeleteFramebuffers glDeleteFramebuffersEXT
+                #define glBindFramebuffer glBindFramebufferEXT
+                #define glCheckFramebufferStatus glCheckFramebufferStatusEXT
+                #define glFramebufferTexture2D glFramebufferTexture2DEXT
+                #define glFramebufferRenderbuffer glFramebufferRenderbufferEXT
+                #define glGetFramebufferAttachmentParameteriv glGetFramebufferAttachmentParameterivEXT
+                #define glGenRenderbuffers glGenRenderbuffersEXT
+                #define glDeleteRenderbuffers glDeleteRenderbuffersEXT
+                #define glBindRenderbuffer glBindRenderbufferEXT
+                #define glRenderbufferStorage glRenderbufferStorageEXT
+                #define GL_FRAMEBUFFER GL_FRAMEBUFFER_EXT
+                #define GL_RENDERBUFFER GL_RENDERBUFFER_EXT
+                #define GL_DRAW_FRAMEBUFFER_BINDING GL_FRAMEBUFFER_BINDING_EXT
+                #define GL_COLOR_ATTACHMENT0 GL_COLOR_ATTACHMENT0_EXT
+                #define GL_DEPTH_ATTACHMENT GL_DEPTH_ATTACHMENT_EXT
+                #define GL_STENCIL_ATTACHMENT GL_STENCIL_ATTACHMENT_EXT
+                #define GL_FRAMEBUFFER_COMPLETE GL_FRAMEBUFFER_COMPLETE_EXT
+                #define GL_FRAMEBUFFER_UNSUPPORTED GL_FRAMEBUFFER_UNSUPPORTED_EXT
+                #define GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT_EXT
+                #define GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT_EXT
+                #define GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE_EXT
+                #define GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME_EXT
+                #ifndef GL_TEXTURE_CUBE_MAP_POSITIVE_X
+                    #define GL_TEXTURE_CUBE_MAP_POSITIVE_X 0x8515   // No cubemaps on PS2 (never attached)
+                #endif
+
+                // Shaders are screen effects made with the GS, see platforms/rlgl_effects_playstation2.c
+                #include <ps2gl/ps2ext.h>
+                #if defined(GL_PS2_draw_bounds) && defined(GL_PS2_screen_texture)
+                    #define RLGL_PS2_EFFECTS
+                    static unsigned int rlPs2LoadEffect(const char *code);
+                    static void rlPs2UnloadEffect(unsigned int id);
+                    static int rlPs2GetParamLocation(unsigned int id, const char *name);
+                    static void rlPs2SetParam(int locIndex, const void *value, int uniformType, int count);
+                    static void rlPs2SetShader(unsigned int id);
+                    static void rlPs2EnableShader(unsigned int id);
+                #endif
+            #endif
         #endif
     #endif
 #endif
@@ -1188,10 +1233,10 @@ void rlOrtho(double left, double right, double bottom, double top, double znear,
     glOrtho(left, right, bottom, top, znear, zfar);
 }
 
-void rlPushMatrix(void) { glPushMatrix(); }
-void rlPopMatrix(void) { glPopMatrix(); }
+RL_HOT_PATH void rlPushMatrix(void) { glPushMatrix(); }
+RL_HOT_PATH void rlPopMatrix(void) { glPopMatrix(); }
 void rlLoadIdentity(void) { glLoadIdentity(); }
-void rlTranslatef(float x, float y, float z) { glTranslatef(x, y, z); }
+RL_HOT_PATH void rlTranslatef(float x, float y, float z) { glTranslatef(x, y, z); }
 void rlRotatef(float angle, float x, float y, float z) { glRotatef(angle, x, y, z); }
 void rlScalef(float x, float y, float z) { glScalef(x, y, z); }
 void rlMultMatrixf(const float *matf) { glMultMatrixf(matf); }
@@ -1430,7 +1475,7 @@ double rlGetCullDistanceFar(void)
 #if defined(GRAPHICS_API_OPENGL_11)
 // Fallback to OpenGL 1.1 function calls
 //---------------------------------------
-void rlBegin(int mode)
+RL_HOT_PATH void rlBegin(int mode)
 {
     switch (mode)
     {
@@ -1441,15 +1486,15 @@ void rlBegin(int mode)
     }
 }
 
-void rlEnd(void) { glEnd(); }
-void rlVertex2i(int x, int y) { glVertex2i(x, y); }
-void rlVertex2f(float x, float y) { glVertex2f(x, y); }
-void rlVertex3f(float x, float y, float z) { glVertex3f(x, y, z); }
-void rlTexCoord2f(float x, float y) { glTexCoord2f(x, y); }
-void rlNormal3f(float x, float y, float z) { glNormal3f(x, y, z); }
-void rlColor4ub(unsigned char r, unsigned char g, unsigned char b, unsigned char a) { glColor4ub(r, g, b, a); }
-void rlColor3f(float x, float y, float z) { glColor3f(x, y, z); }
-void rlColor4f(float x, float y, float z, float w) { glColor4f(x, y, z, w); }
+RL_HOT_PATH void rlEnd(void) { glEnd(); }
+RL_HOT_PATH void rlVertex2i(int x, int y) { glVertex2i(x, y); }
+RL_HOT_PATH void rlVertex2f(float x, float y) { glVertex2f(x, y); }
+RL_HOT_PATH void rlVertex3f(float x, float y, float z) { glVertex3f(x, y, z); }
+RL_HOT_PATH void rlTexCoord2f(float x, float y) { glTexCoord2f(x, y); }
+RL_HOT_PATH void rlNormal3f(float x, float y, float z) { glNormal3f(x, y, z); }
+RL_HOT_PATH void rlColor4ub(unsigned char r, unsigned char g, unsigned char b, unsigned char a) { glColor4ub(r, g, b, a); }
+RL_HOT_PATH void rlColor3f(float x, float y, float z) { glColor3f(x, y, z); }
+RL_HOT_PATH void rlColor4f(float x, float y, float z, float w) { glColor4f(x, y, z, w); }
 #endif
 #if defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2)
 // Initialize drawing mode (how to organize vertex)
@@ -1639,7 +1684,7 @@ void rlColor3f(float x, float y, float z)
 //--------------------------------------------------------------------------------------
 
 // Set current texture to use
-void rlSetTexture(unsigned int id)
+RL_HOT_PATH void rlSetTexture(unsigned int id)
 {
     if (id == 0)
     {
@@ -1703,7 +1748,7 @@ void rlActiveTextureSlot(int slot)
 }
 
 // Enable texture
-void rlEnableTexture(unsigned int id)
+RL_HOT_PATH void rlEnableTexture(unsigned int id)
 {
 #if defined(GRAPHICS_API_OPENGL_11)
     glEnable(GL_TEXTURE_2D);
@@ -1712,7 +1757,7 @@ void rlEnableTexture(unsigned int id)
 }
 
 // Disable texture
-void rlDisableTexture(void)
+RL_HOT_PATH void rlDisableTexture(void)
 {
 #if defined(GRAPHICS_API_OPENGL_11)
     glDisable(GL_TEXTURE_2D);
@@ -1829,6 +1874,8 @@ void rlEnableShader(unsigned int id)
 {
 #if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2))
     glUseProgram(id);
+#elif defined(RLGL_PS2_EFFECTS)
+    rlPs2EnableShader(id);
 #endif
 }
 
@@ -1843,7 +1890,7 @@ void rlDisableShader(void)
 // Enable rendering to texture (fbo)
 void rlEnableFramebuffer(unsigned int id)
 {
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     glBindFramebuffer(GL_FRAMEBUFFER, id);
 #endif
 }
@@ -1852,7 +1899,7 @@ void rlEnableFramebuffer(unsigned int id)
 unsigned int rlGetActiveFramebuffer(void)
 {
     GLint fboId = 0;
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES3) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES3) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fboId);
 #endif
     return fboId;
@@ -1861,7 +1908,7 @@ unsigned int rlGetActiveFramebuffer(void)
 // Disable rendering to texture
 void rlDisableFramebuffer(void)
 {
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 #endif
 }
@@ -1877,7 +1924,7 @@ void rlBlitFramebuffer(int srcX, int srcY, int srcWidth, int srcHeight, int dstX
 // Bind framebuffer object (fbo)
 void rlBindFramebuffer(unsigned int target, unsigned int framebuffer)
 {
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     glBindFramebuffer(target, framebuffer);
 #endif
 }
@@ -2004,24 +2051,13 @@ void rlDisablePointMode(void)
 }
 
 // Set the line drawing width
-void rlSetLineWidth(float width)
-{
-#ifndef PLATFORM_PLAYSTATION2
-    glLineWidth(width);
-#else
-    // <trindadedev>: TODO: implement for PS2
-#endif
-}
+void rlSetLineWidth(float width) { glLineWidth(width); }
 
 // Get the line drawing width
 float rlGetLineWidth(void)
 {
     float width = 0;
-#ifndef PLATFORM_PLAYSTATION2
     glGetFloatv(GL_LINE_WIDTH, &width);
-#else
-    // <trindadedev>: TODO: implement for PS2
-#endif
     return width;
 }
 
@@ -2029,11 +2065,7 @@ float rlGetLineWidth(void)
 void rlSetPointSize(float size)
 {
 #if defined(GRAPHICS_API_OPENGL_11)
-#ifndef PLATFORM_PLAYSTATION2
     glPointSize(size);
-#else
-    // <trindadedev>: TODO: implement for PS2
-#endif
 #endif
 }
 
@@ -2042,9 +2074,7 @@ float rlGetPointSize(void)
 {
     float size = 1;
 #if defined(GRAPHICS_API_OPENGL_11)
-#ifndef PLAPLATFORM_PLAYSTATION2
     glGetFloatv(GL_POINT_SIZE, &size);
-#endif
 #endif
     return size;
 
@@ -2350,15 +2380,8 @@ void rlglInit(int width, int height)
     // Init state: Culling
     // NOTE: All shapes/models triangles are drawn CCW
     glCullFace(GL_BACK);                                    // Cull the back face (default)
-#ifndef PLATFORM_PLAYSTATION2
     glFrontFace(GL_CCW);                                    // Front face are defined counter clockwise (default)
     glEnable(GL_CULL_FACE);                                 // Enable backface culling
-#else
-    glEnableClientState(GL_VERTEX_ARRAY);
-    glEnableClientState(GL_NORMAL_ARRAY);
-    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-    glEnable(GL_RESCALE_NORMAL);
-#endif
 
 #if defined(GRAPHICS_API_OPENGL_11)
     // Init state: Color hints (deprecated in OpenGL 3.0+)
@@ -3229,7 +3252,7 @@ void rlDrawRenderBatchActive(void)
 
 // Check internal buffer overflow for a given number of vertex
 // and force a rlRenderBatch draw call if required
-bool rlCheckRenderBatchLimit(int vCount)
+RL_HOT_PATH bool rlCheckRenderBatchLimit(int vCount)
 {
     bool overflow = false;
 
@@ -3415,11 +3438,6 @@ unsigned int rlLoadTexture(const void *data, int width, int height, int format, 
     }
 #endif
 
-#ifdef PLATFORM_PLAYSTATION2
-    PS2_rlLoadTexture(id, data, width, height);
-    TRACELOG(RL_LOG_INFO, "TEXTURE: [ID %u] PS2 %dx%d RGBA(8)", id, width, height);
-#endif
-
     // At this point texture is loaded in GPU and texture parameters configured
 
     // NOTE: If mipmaps were not in data, they are not generated automatically
@@ -3499,6 +3517,13 @@ unsigned int rlLoadTextureDepth(int width, int height, bool useRenderBuffer)
     glGenRenderbuffers(1, &id);
     glBindRenderbuffer(GL_RENDERBUFFER, id);
     glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT32, width, height);
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+#elif defined(RLGL_FRAMEBUFFER_EXT)
+    // PS2 (ps2-gl): every render target already has a depth buffer,
+    // the renderbuffer only names it so it can be attached
+    glGenRenderbuffers(1, &id);
+    glBindRenderbuffer(GL_RENDERBUFFER, id);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
     glBindRenderbuffer(GL_RENDERBUFFER, 0);
 #endif
 
@@ -3760,11 +3785,7 @@ void *rlReadTexturePixels(unsigned int id, int width, int height, int format)
     if ((glInternalFormat != 0) && (format < RL_PIXELFORMAT_COMPRESSED_DXT1_RGB))
     {
         pixels = RL_CALLOC(size, 1);
-#ifndef PLATFORM_PLAYSTATION2
         glGetTexImage(GL_TEXTURE_2D, 0, glFormat, glType, pixels);
-#else
-        // <trindadedev>: TODO: implement for PS2
-#endif
     }
     else TRACELOG(RL_LOG_WARNING, "TEXTURE: [ID %i] Data retrieval not suported for pixel format (%i)", id, format);
 
@@ -3876,7 +3897,7 @@ unsigned int rlLoadFramebuffer(void)
     unsigned int fboId = 0;
     if (!isGpuReady) { TRACELOG(RL_LOG_WARNING, "GL: GPU is not ready to load data, trying to load before InitWindow()?"); return fboId; }
 
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     glGenFramebuffers(1, &fboId);         // Create the framebuffer object
     glBindFramebuffer(GL_FRAMEBUFFER, 0); // Unbind any framebuffer
 #endif
@@ -3888,7 +3909,7 @@ unsigned int rlLoadFramebuffer(void)
 // NOTE: Attach type: 0-Color, 1-Depth renderbuffer, 2-Depth texture
 void rlFramebufferAttach(unsigned int id, unsigned int texId, int attachType, int texType, int mipLevel)
 {
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     glBindFramebuffer(GL_FRAMEBUFFER, id);
 
     switch (attachType)
@@ -3928,7 +3949,7 @@ bool rlFramebufferComplete(unsigned int id)
 {
     bool result = false;
 
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     glBindFramebuffer(GL_FRAMEBUFFER, id);
 
     GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
@@ -3959,7 +3980,7 @@ bool rlFramebufferComplete(unsigned int id)
 // NOTE: All attached textures/cubemaps/renderbuffers are also deleted
 void rlUnloadFramebuffer(unsigned int id)
 {
-#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE))
+#if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2) || defined(GRAPHICS_API_OPENGL_SOFTWARE) || defined(RLGL_FRAMEBUFFER_EXT))
     // Query depth attachment to automatically delete texture/renderbuffer
     int depthType = 0;
     glBindFramebuffer(GL_FRAMEBUFFER, id);   // Bind framebuffer to query depth texture type
@@ -4298,6 +4319,12 @@ unsigned int rlLoadShaderProgram(const char *vsCode, const char *fsCode)
     unsigned int id = 0; // Shader program id
     if (!isGpuReady) { TRACELOG(RL_LOG_WARNING, "GL: GPU is not ready to load data, trying to load before InitWindow()?"); return id; }
 
+#if defined(RLGL_PS2_EFFECTS)
+    // PS2: the fragment shader file names a screen effect, vertex shaders are not supported
+    if (vsCode != NULL) TRACELOG(RL_LOG_WARNING, "SHADER: Vertex shaders are not supported on PS2 (ignored)");
+    id = rlPs2LoadEffect(fsCode);
+#endif
+
 #if defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2)
     unsigned int vertexShaderId = 0;
     unsigned int fragmentShaderId = 0;
@@ -4501,6 +4528,9 @@ void rlUnloadShader(unsigned int id)
 // Unload shader program
 void rlUnloadShaderProgram(unsigned int id)
 {
+#if defined(RLGL_PS2_EFFECTS)
+    rlPs2UnloadEffect(id);
+#endif
 #if defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2)
     glDeleteProgram(id);
 
@@ -4513,6 +4543,9 @@ void rlUnloadShaderProgram(unsigned int id)
 int rlGetLocationUniform(unsigned int id, const char *uniformName)
 {
     int location = -1;
+#if defined(RLGL_PS2_EFFECTS)
+    location = rlPs2GetParamLocation(id, uniformName);
+#endif
 #if defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2)
     location = glGetUniformLocation(id, uniformName);
 
@@ -4539,6 +4572,9 @@ int rlGetLocationAttrib(unsigned int id, const char *attribName)
 // Set shader value uniform
 void rlSetUniform(int locIndex, const void *value, int uniformType, int count)
 {
+#if defined(RLGL_PS2_EFFECTS)
+    rlPs2SetParam(locIndex, value, uniformType, count);
+#endif
 #if defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2)
     switch (uniformType)
     {
@@ -4628,6 +4664,9 @@ void rlSetUniformSampler(int locIndex, unsigned int textureId)
 // Set shader currently active (id and locations)
 void rlSetShader(unsigned int id, int *locs)
 {
+#if defined(RLGL_PS2_EFFECTS)
+    rlPs2SetShader(id);
+#endif
 #if defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2)
     if (RLGL.State.currentShaderId != id)
     {
@@ -5455,6 +5494,10 @@ static Matrix rlMatrixInvert(Matrix mat)
 
     return result;
 }
+#endif
+
+#if defined(RLGL_PS2_EFFECTS)
+    #include "platforms/rlgl_effects_playstation2.c"
 #endif
 
 #endif // RLGL_IMPLEMENTATION

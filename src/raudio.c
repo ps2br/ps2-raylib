@@ -171,9 +171,20 @@ typedef struct tagBITMAPINFOHEADER {
 // Threading model: Default: [0] COINIT_MULTITHREADED: COM calls objects on any thread (free threading)
 #define MA_COINIT_VALUE  2              // [2] COINIT_APARTMENTTHREADED: Each object has its own thread (apartment model)
 
+#if defined(PLATFORM_PLAYSTATION2)
+    // Only the custom backend (audsrv), no dynamic library loading
+    #define MA_ENABLE_ONLY_SPECIFIC_BACKENDS
+    #define MA_ENABLE_CUSTOM
+    #define MA_NO_RUNTIME_LINKING
+#endif
+
 #define MINIAUDIO_IMPLEMENTATION
 //#define MA_DEBUG_OUTPUT
 #include "external/miniaudio.h"         // Audio device initialization and management
+
+#if defined(PLATFORM_PLAYSTATION2)
+    #include "platforms/raudio_playstation2.c"  // miniaudio custom backend over audsrv
+#endif
 #undef PlaySound                        // Win32 API: windows.h > mmsystem.h defines PlaySound macro
 
 #include <stdlib.h>                     // Required for: malloc(), free()
@@ -468,7 +479,16 @@ void InitAudioDevice(void)
     ma_context_config ctxConfig = ma_context_config_init();
     ma_log_callback_init(OnLog, NULL);
 
+#if defined(PLATFORM_PLAYSTATION2)
+    ctxConfig.custom.onContextInit = ma_context_init__ps2;
+    // The default pthread stack on the PS2 is too small for the miniaudio
+    // audio thread (it keeps conversion buffers on the stack)
+    ctxConfig.threadStackSize = 128*1024;
+    ma_backend backends[] = { ma_backend_custom };
+    ma_result result = ma_context_init(backends, 1, &ctxConfig, &AUDIO.System.context);
+#else
     ma_result result = ma_context_init(NULL, 0, &ctxConfig, &AUDIO.System.context);
+#endif
     if (result != MA_SUCCESS)
     {
         TRACELOG(LOG_WARNING, "AUDIO: Failed to initialize context");
@@ -1346,11 +1366,79 @@ void UnloadWaveSamples(float *samples)
 // Module Functions Definition - Music loading and stream playing
 //----------------------------------------------------------------------------------
 
+#if defined(PLATFORM_PLAYSTATION2)
+// PS2: streamed music files are read to RAM when loaded, reading a USB drive or a
+// memory card while the music plays stalls the game for tens of milliseconds
+typedef struct PS2MusicFile {
+    void *ctxData;                      // Decoder context reading the data
+    unsigned char *data;                // File data, freed by UnloadMusicStream()
+    struct PS2MusicFile *next;
+} PS2MusicFile;
+
+static PS2MusicFile *ps2MusicFiles = NULL;
+
+// Load a streamed music file (wav, ogg, mp3, qoa, flac) to RAM, returns false for other formats
+static bool LoadMusicStreamToRAM(const char *fileName, Music *music)
+{
+    const char *ext = GetFileExtension(fileName);
+    if ((ext == NULL) || (strlen(ext) > 5)) return false;
+
+    char type[8] = { 0 };
+    for (int i = 0; ext[i] != '\0'; i++) type[i] = ((ext[i] >= 'A') && (ext[i] <= 'Z'))? ext[i] + 32 : ext[i];
+
+    if ((strcmp(type, ".wav") != 0) && (strcmp(type, ".ogg") != 0) && (strcmp(type, ".mp3") != 0) &&
+        (strcmp(type, ".qoa") != 0) && (strcmp(type, ".flac") != 0)) return false;
+
+    int dataSize = 0;
+    unsigned char *data = LoadFileData(fileName, &dataSize);
+    if (data == NULL) return true;      // Not found, music stays empty
+
+    *music = LoadMusicStreamFromMemory(type, data, dataSize);
+
+    PS2MusicFile *file = (music->ctxData != NULL)? (PS2MusicFile *)RL_MALLOC(sizeof(PS2MusicFile)) : NULL;
+    if (file != NULL)
+    {
+        file->ctxData = music->ctxData;
+        file->data = data;
+        file->next = ps2MusicFiles;
+        ps2MusicFiles = file;
+    }
+    else
+    {
+        if (music->ctxData != NULL) UnloadMusicStream(*music);
+        UnloadFileData(data);
+        *music = (Music){ 0 };
+    }
+
+    return true;
+}
+
+// Free the file data of an unloaded music stream
+static void UnloadMusicStreamRAM(void *ctxData)
+{
+    for (PS2MusicFile **file = &ps2MusicFiles; *file != NULL; file = &(*file)->next)
+    {
+        if ((*file)->ctxData == ctxData)
+        {
+            PS2MusicFile *found = *file;
+            *file = found->next;
+            UnloadFileData(found->data);
+            RL_FREE(found);
+            return;
+        }
+    }
+}
+#endif
+
 // Load music stream from file
 Music LoadMusicStream(const char *fileName)
 {
     Music music = { 0 };
     bool musicLoaded = false;
+
+#if defined(PLATFORM_PLAYSTATION2)
+    if (LoadMusicStreamToRAM(fileName, &music)) return music;
+#endif
 
     if (false) { }
 #if SUPPORT_FILEFORMAT_WAV
@@ -1792,6 +1880,10 @@ void UnloadMusicStream(Music music)
 #if SUPPORT_FILEFORMAT_MOD
         else if (music.ctxType == MUSIC_MODULE_MOD) { jar_mod_unload((jar_mod_context_t *)music.ctxData); RL_FREE(music.ctxData); }
 #endif
+
+#if defined(PLATFORM_PLAYSTATION2)
+        UnloadMusicStreamRAM(music.ctxData);
+#endif
     }
 }
 
@@ -2140,6 +2232,13 @@ AudioStream LoadAudioStream(unsigned int sampleRate, unsigned int sampleSize, un
     deviceBitsPerSample *= AUDIO.System.device.playback.channels;
 
     unsigned int subBufferSize = (AUDIO.Buffer.defaultSize == 0)? (AUDIO.System.device.sampleRate/30*deviceBitsPerSample) : AUDIO.Buffer.defaultSize;
+#if defined(PLATFORM_PLAYSTATION2)
+    // UpdateMusicStream() decodes a whole sub-buffer in one call: the default size
+    // (~12800 frames) takes ~30 ms to decode on the EE, a dropped frame every few
+    // frames. 2048 frames (~46 ms of audio) spreads the decoding over the frames
+    // and still leaves ~90 ms of audio queued
+    if (AUDIO.Buffer.defaultSize == 0) subBufferSize = 2048;
+#endif
 
     if (subBufferSize < periodSize) subBufferSize = periodSize;
 
