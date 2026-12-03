@@ -10,6 +10,7 @@
 *
 *   Output lines (EE console / ps2link):
 *     BENCH scene=<name> load=<n> frames=<n> fps=<f> cpu_avg_ms=<f> cpu_max_ms=<f>
+*   and the results stay on screen at the end.
 *
 ********************************************************************************************/
 
@@ -95,6 +96,11 @@ int main(void)
     camera.fovy = 45.0f;
     camera.projection = CAMERA_PERSPECTIVE;
 
+    float resultFps[SCENE_COUNT] = { 0 };
+    float resultCpuAvg[SCENE_COUNT] = { 0 };
+    float resultCpuMax[SCENE_COUNT] = { 0 };
+    int scenesDone = 0;
+
     for (int scene = 0; (scene < SCENE_COUNT) && !WindowShouldClose(); scene++)
     {
         int frames = 0;
@@ -131,9 +137,44 @@ int main(void)
         printf("BENCH scene=%s load=%i frames=%i fps=%.1f cpu_avg_ms=%.2f cpu_max_ms=%.2f\n",
             sceneNames[scene], sceneLoads[scene], frames, frames/elapsed,
             1000.0*cpuTotal/measured, 1000.0*cpuMax);
+
+        resultFps[scene] = (float)(frames/elapsed);
+        resultCpuAvg[scene] = (float)(1000.0*cpuTotal/measured);
+        resultCpuMax[scene] = (float)(1000.0*cpuMax);
+        scenesDone++;
     }
 
     printf("BENCH done\n");
+
+    // Results stay on screen: they can be read without a debug console
+    while (!WindowShouldClose())
+    {
+        BeginDrawing();
+            ClearBackground(RAYWHITE);
+            DrawText("raylib PS2 benchmark", 40, 30, 30, MAROON);
+
+            DrawText("scene", 40, 100, 20, DARKGRAY);
+            DrawText("load", 220, 100, 20, DARKGRAY);
+            DrawText("fps", 320, 100, 20, DARKGRAY);
+            DrawText("cpu avg", 410, 100, 20, DARKGRAY);
+            DrawText("cpu max", 520, 100, 20, DARKGRAY);
+            DrawLine(40, 125, 600, 125, GRAY);
+
+            for (int i = 0; i < scenesDone; i++)
+            {
+                int y = 140 + i*40;
+                // green: the frame fits in 16.6 ms (60 fps NTSC), red: it doesn't
+                Color c = (resultCpuAvg[i] < 16.6f)? DARKGREEN : RED;
+                DrawText(sceneNames[i], 40, y, 20, BLACK);
+                DrawText(TextFormat("%i", sceneLoads[i]), 220, y, 20, BLACK);
+                DrawText(TextFormat("%.1f", resultFps[i]), 320, y, 20, c);
+                DrawText(TextFormat("%.2f ms", resultCpuAvg[i]), 410, y, 20, c);
+                DrawText(TextFormat("%.2f ms", resultCpuMax[i]), 520, y, 20, BLACK);
+            }
+
+            DrawText("cpu: EE time per frame, below 16.6 ms fits in 60 fps", 40, 300, 20, DARKGRAY);
+        EndDrawing();
+    }
 
     UnloadTexture(sprite);
     CloseWindow();
