@@ -54,7 +54,18 @@ It spends most of its time blocked waiting for room in the audsrv buffer.
 ## Benchmark
 `raylib_ps2_bench.elf` (`benchmark.c`) runs a few scenes with a fixed load and prints
 `BENCH` lines with the FPS and the EE time per frame (update + drawing until every
-primitive is a GS command). The CI runs it on PCSX2 and puts a table in the run summary.
+primitive is a GS command). The results stay on screen at the end, so they can be read
+on a console without ps2link. The CI runs it on PCSX2 and puts a table in the run summary.
+
+Scenes: 1000 sprites, 150 cubes, 40 lines of text, and an OGG and an MP3 music stream
+(44.1 kHz stereo 128 kbps, `resources/music.*`). For the music scenes, `cpu` includes
+the decoding done by `UpdateMusicStream()` and `audio` is the time of the audio thread
+(mixing + resampling to 48 kHz) per frame.
+
+Music streams use 2048 frame sub-buffers on PS2 (~46 ms): `UpdateMusicStream()` decodes
+a whole sub-buffer at once, the raylib default size took ~30 ms to decode and dropped
+frames. Call it every frame; `SetAudioStreamBufferSizeDefault()` still overrides it.
+Music at 48 kHz (the SPU2 rate) saves the resampling in the audio thread.
 
 ## Status
 - Works: 2D shapes, textures, default font, 3D shapes and meshes, gamepads (DualShock 2), audio, files

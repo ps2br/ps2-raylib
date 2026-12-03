@@ -28,6 +28,19 @@
 static int ps2MainThreadPriority = -1;   // priority of the thread that created the context
 static int ps2AudioThreadId = -1;
 
+// EE cycles spent by the audio thread mixing (miniaudio + raudio), between two
+// audsrv writes. Not part of the raylib API: read by the PS2 benchmark
+unsigned long long ps2AudioThreadBusyCycles = 0;
+static unsigned int ps2AudioLastWriteEnd = 0;
+static int ps2AudioBusyValid = 0;
+
+static inline unsigned int ma_ps2_cycles(void)
+{
+    unsigned int count;
+    __asm__ volatile("mfc0 %0, $9" : "=r"(count));    // COP0 Count: one tick per EE cycle
+    return count;
+}
+
 static void ma_ps2_fill_device_info(ma_device_info *pInfo)
 {
     MA_ZERO_OBJECT(pInfo);
@@ -105,6 +118,7 @@ static ma_result ma_device_start__ps2(ma_device *pDevice)
 static ma_result ma_device_stop__ps2(ma_device *pDevice)
 {
     (void)pDevice;
+    ps2AudioBusyValid = 0;
     audsrv_stop_audio();
     return MA_SUCCESS;
 }
@@ -125,11 +139,17 @@ static ma_result ma_device_write__ps2(ma_device *pDevice, const void *pFrames, m
         ps2AudioThreadId = threadId;
     }
 
+    // Time since the previous write returned: what the audio thread spent mixing
+    if (ps2AudioBusyValid) ps2AudioThreadBusyCycles += ma_ps2_cycles() - ps2AudioLastWriteEnd;
+
     int bytes = (int)(frameCount*PS2_AUDIO_CHANNELS*sizeof(ma_int16));
 
     // Blocks until audsrv has room for the whole chunk
     audsrv_wait_audio(bytes);
     int played = audsrv_play_audio((const char *)pFrames, bytes);
+
+    ps2AudioLastWriteEnd = ma_ps2_cycles();
+    ps2AudioBusyValid = 1;
 
     if (played < 0) return MA_ERROR;
     if (pFramesWritten != NULL) *pFramesWritten = (ma_uint32)played/(PS2_AUDIO_CHANNELS*sizeof(ma_int16));

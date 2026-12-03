@@ -136,15 +136,15 @@ jobs:
       - name: Benchmark
         if: env.PS2_BIOS_KEY != ''
         run: |
-          ./ci/run-pcsx2.sh elf/raylib_ps2_bench.elf screenshot_bench.png 25
+          ./ci/run-pcsx2.sh elf/raylib_ps2_bench.elf screenshot_bench.png 40
           grep -q "BENCH done" screenshot_bench.log || { echo "benchmark did not finish"; exit 1; }
           {
             echo "### PS2 benchmark (PCSX2)"
             echo ""
-            echo "| Scene | Load | FPS | EE ms/frame (avg) | EE ms/frame (max) |"
-            echo "|---|---|---|---|---|"
+            echo "| Scene | Load | FPS | EE ms/frame (avg) | EE ms/frame (max) | Audio thread ms/frame |"
+            echo "|---|---|---|---|---|---|"
             grep -o "BENCH scene=.*" screenshot_bench.log | sed -E \
-              's/BENCH scene=([^ ]+) load=([^ ]+) frames=[^ ]+ fps=([^ ]+) cpu_avg_ms=([^ ]+) cpu_max_ms=([^ ]+)/| \1 | \2 | \3 | \4 | \5 |/'
+              's/BENCH scene=([^ ]+) load=([^ ]+) frames=[^ ]+ fps=([^ ]+) cpu_avg_ms=([^ ]+) cpu_max_ms=([^ ]+) audio_ms=([^ ]+)/| \1 | \2 | \3 | \4 | \5 | \6 |/'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Remove BIOS

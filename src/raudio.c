@@ -2160,6 +2160,13 @@ AudioStream LoadAudioStream(unsigned int sampleRate, unsigned int sampleSize, un
     deviceBitsPerSample *= AUDIO.System.device.playback.channels;
 
     unsigned int subBufferSize = (AUDIO.Buffer.defaultSize == 0)? (AUDIO.System.device.sampleRate/30*deviceBitsPerSample) : AUDIO.Buffer.defaultSize;
+#if defined(PLATFORM_PLAYSTATION2)
+    // UpdateMusicStream() decodes a whole sub-buffer in one call: the default size
+    // (~12800 frames) takes ~30 ms to decode on the EE, a dropped frame every few
+    // frames. 2048 frames (~46 ms of audio) spreads the decoding over the frames
+    // and still leaves ~90 ms of audio queued
+    if (AUDIO.Buffer.defaultSize == 0) subBufferSize = 2048;
+#endif
 
     if (subBufferSize < periodSize) subBufferSize = periodSize;
 
