@@ -69,9 +69,53 @@ Music at 48 kHz (the SPU2 rate) saves the resampling in the audio thread.
 `LoadMusicStream()` reads wav/ogg/mp3/qoa/flac files to RAM on PS2: reading a USB drive
 while the music plays stalled the game for 30-90 ms on real hardware.
 
+## Shaders
+The PS2 has no programmable pixel shaders, the GS only draws (textured) primitives
+with fixed blending. Shaders are still loaded and used with the normal raylib calls
+(`LoadShader()`, `BeginShaderMode()`, `SetShaderValue()`...), so the same game code runs
+on desktop and PS2: only the shader file changes. A file in the folder for PS2
+names an effect built from GS operations instead of holding GLSL code:
+
+```c
+#if defined(PLATFORM_PLAYSTATION2)
+    #define SHADER_DIR "ps2"
+#else
+    #define SHADER_DIR "glsl330"
+#endif
+Shader bloom = LoadShader(0, "resources/shaders/" SHADER_DIR "/bloom.fs");
+```
+
+```
+// resources/shaders/ps2/bloom.fs
+ps2-effect bloom
+param intensity 1.0
+```
+
+After the `//` comments, the first word must be `ps2-effect` followed by the effect name; `param <name> <value>`
+lines set the default of a uniform (`GetShaderLocation()` + `SetShaderValue()` change it).
+The vertex shader is ignored. Everything drawn between `BeginShaderMode()` and
+`EndShaderMode()` is tracked (the rectangle it covers) and the effect is applied to that
+rectangle of the screen or render texture at `EndShaderMode()`.
+
+| Effect | Params | What it does |
+|---|---|---|
+| `bloom` | `intensity` (1.0) | adds a blur made at 1/4 of the size (5 taps) |
+| `blur` | | filters down to 1/2 of the size and back |
+| `pixelizer` | `pixelWidth`, `pixelHeight` (5) | one color per big pixel |
+
+`raylib_ps2_effects.elf` (`effects.c`) draws a scene with each effect (D-pad up/down
+changes the pixel size); the same source builds on desktop with the GLSL shaders of
+`examples/shaders`. The effects use small render targets in VRAM (bloom: 3, at 1/2 and 1/4 of the size), freed when the
+last effect is unloaded.
+
+Not available: blend modes (`BeginBlendMode()` is a no-op with the OpenGL 1.1 backend),
+effects that need per-pixel math (grayscale, color curves...).
+
 ## Status
-- Works: 2D shapes, textures, default font, 3D shapes and meshes, render textures, gamepads (DualShock 2), audio, files
+- Works: 2D shapes, textures, default font, 3D shapes and meshes, render textures, gamepads (DualShock 2), audio, files,
+  shaders as PS2 effects (see above)
 - Video mode comes from gsKit (640x448 NTSC / 640x512 PAL); the size passed to `InitWindow()` is ignored
 - Render textures (`LoadRenderTexture()`) live in VRAM while loaded: a 640x448 screen leaves ~0.8 MB
-  for them and the textures being drawn (a 256x256 target takes 256 KB)
-- Not available yet: keyboard/mouse, `TakeScreenshot()`, shaders
+  for them and the textures being drawn (a 256x256 target takes 256 KB). A target that does not fit
+  in 32-bit color is made 16-bit (a 640x448 one takes 560 KB)
+- Not available yet: keyboard/mouse, `TakeScreenshot()`, GLSL shaders, blend modes

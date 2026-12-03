@@ -904,6 +904,18 @@ RLAPI void rlLoadDrawQuad(void);     // Load and draw a quad
                 #ifndef GL_TEXTURE_CUBE_MAP_POSITIVE_X
                     #define GL_TEXTURE_CUBE_MAP_POSITIVE_X 0x8515   // No cubemaps on PS2 (never attached)
                 #endif
+
+                // Shaders are screen effects made with the GS, see platforms/rlgl_effects_playstation2.c
+                #include <ps2gl/ps2ext.h>
+                #if defined(GL_PS2_draw_bounds) && defined(GL_PS2_screen_texture)
+                    #define RLGL_PS2_EFFECTS
+                    static unsigned int rlPs2LoadEffect(const char *code);
+                    static void rlPs2UnloadEffect(unsigned int id);
+                    static int rlPs2GetParamLocation(unsigned int id, const char *name);
+                    static void rlPs2SetParam(int locIndex, const void *value, int uniformType, int count);
+                    static void rlPs2SetShader(unsigned int id);
+                    static void rlPs2EnableShader(unsigned int id);
+                #endif
             #endif
         #endif
     #endif
@@ -1862,6 +1874,8 @@ void rlEnableShader(unsigned int id)
 {
 #if (defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2))
     glUseProgram(id);
+#elif defined(RLGL_PS2_EFFECTS)
+    rlPs2EnableShader(id);
 #endif
 }
 
@@ -4305,6 +4319,12 @@ unsigned int rlLoadShaderProgram(const char *vsCode, const char *fsCode)
     unsigned int id = 0; // Shader program id
     if (!isGpuReady) { TRACELOG(RL_LOG_WARNING, "GL: GPU is not ready to load data, trying to load before InitWindow()?"); return id; }
 
+#if defined(RLGL_PS2_EFFECTS)
+    // PS2: the fragment shader file names a screen effect, vertex shaders are not supported
+    if (vsCode != NULL) TRACELOG(RL_LOG_WARNING, "SHADER: Vertex shaders are not supported on PS2 (ignored)");
+    id = rlPs2LoadEffect(fsCode);
+#endif
+
 #if defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2)
     unsigned int vertexShaderId = 0;
     unsigned int fragmentShaderId = 0;
@@ -4508,6 +4528,9 @@ void rlUnloadShader(unsigned int id)
 // Unload shader program
 void rlUnloadShaderProgram(unsigned int id)
 {
+#if defined(RLGL_PS2_EFFECTS)
+    rlPs2UnloadEffect(id);
+#endif
 #if defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2)
     glDeleteProgram(id);
 
@@ -4520,6 +4543,9 @@ void rlUnloadShaderProgram(unsigned int id)
 int rlGetLocationUniform(unsigned int id, const char *uniformName)
 {
     int location = -1;
+#if defined(RLGL_PS2_EFFECTS)
+    location = rlPs2GetParamLocation(id, uniformName);
+#endif
 #if defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2)
     location = glGetUniformLocation(id, uniformName);
 
@@ -4546,6 +4572,9 @@ int rlGetLocationAttrib(unsigned int id, const char *attribName)
 // Set shader value uniform
 void rlSetUniform(int locIndex, const void *value, int uniformType, int count)
 {
+#if defined(RLGL_PS2_EFFECTS)
+    rlPs2SetParam(locIndex, value, uniformType, count);
+#endif
 #if defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2)
     switch (uniformType)
     {
@@ -4635,6 +4664,9 @@ void rlSetUniformSampler(int locIndex, unsigned int textureId)
 // Set shader currently active (id and locations)
 void rlSetShader(unsigned int id, int *locs)
 {
+#if defined(RLGL_PS2_EFFECTS)
+    rlPs2SetShader(id);
+#endif
 #if defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2)
     if (RLGL.State.currentShaderId != id)
     {
@@ -5462,6 +5494,10 @@ static Matrix rlMatrixInvert(Matrix mat)
 
     return result;
 }
+#endif
+
+#if defined(RLGL_PS2_EFFECTS)
+    #include "platforms/rlgl_effects_playstation2.c"
 #endif
 
 #endif // RLGL_IMPLEMENTATION

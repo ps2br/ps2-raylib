@@ -69,6 +69,7 @@ jobs:
           path: |
             build/raylib_ps2.elf
             build/raylib_ps2_bench.elf
+            build/raylib_ps2_effects.elf
             build/resources
 
   # Runs the sample on PCSX2 and checks a screenshot.
@@ -159,6 +160,20 @@ jobs:
             grep -o "BENCH scene=.*" screenshot_bench.log | sed -E \
               's/BENCH scene=([^ ]+) load=([^ ]+) frames=[^ ]+ fps=([^ ]+) cpu_avg_ms=([^ ]+) cpu_max_ms=([^ ]+) audio_ms=([^ ]+)/| \1 | \2 | \3 | \4 | \5 | \6 |/'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Shaders on PS2: resources/shaders/ps2/*.fs describe GS effects (bloom,
+      # blur, pixelizer) applied to the quadrants of the sample. The bloom
+      # brightens the background of its quadrant
+      - name: Run shader effects sample
+        if: env.PS2_BIOS_KEY != ''
+        run: |
+          ./ci/run-pcsx2.sh elf/raylib_ps2_effects.elf screenshot_effects.png 20
+          for fx in bloom blur pixelizer; do
+            grep -q "PS2 effect \"$fx\" loaded" screenshot_effects.log || { echo "effect $fx not loaded"; exit 1; }
+          done
+          python3 ci/check-screenshot.py screenshot_effects.png \
+            scene_background=20,30,60:60000 \
+            bloom_background=35,55,115:20000
 
       - name: Remove BIOS
         if: always() && env.PS2_BIOS_KEY != ''

@@ -21,6 +21,12 @@ add_executable(raylib_ps2_bench benchmark.c)
 target_link_libraries(raylib_ps2_bench PRIVATE raylib -ldebug)
 set_target_properties(raylib_ps2_bench PROPERTIES SUFFIX ".elf")
 
+# Shaders as screen effects: the same code as on desktop, with resources/shaders/ps2
+add_executable(raylib_ps2_effects effects.c)
+target_link_libraries(raylib_ps2_effects PRIVATE raylib -ldebug)
+set_target_properties(raylib_ps2_effects PROPERTIES SUFFIX ".elf")
+add_dependencies(raylib_ps2_effects raylib_ps2)
+
 # Files are loaded relative to the ELF location (mass:/..., host:, cdrom0:...)
 add_custom_command(TARGET raylib_ps2 POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
