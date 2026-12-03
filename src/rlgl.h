@@ -834,6 +834,11 @@ RLAPI void rlLoadDrawQuad(void);     // Load and draw a quad
 
 #if defined(RLGL_IMPLEMENTATION)
 
+// Per primitive functions, grouped in one section on PS2 (see config.h)
+#ifndef RL_HOT_PATH
+    #define RL_HOT_PATH
+#endif
+
 // Expose OpenGL functions from glad in raylib
 #if defined(BUILD_LIBTYPE_SHARED)
     #define GLAD_API_CALL_EXPORT
@@ -1183,10 +1188,10 @@ void rlOrtho(double left, double right, double bottom, double top, double znear,
     glOrtho(left, right, bottom, top, znear, zfar);
 }
 
-void rlPushMatrix(void) { glPushMatrix(); }
-void rlPopMatrix(void) { glPopMatrix(); }
+RL_HOT_PATH void rlPushMatrix(void) { glPushMatrix(); }
+RL_HOT_PATH void rlPopMatrix(void) { glPopMatrix(); }
 void rlLoadIdentity(void) { glLoadIdentity(); }
-void rlTranslatef(float x, float y, float z) { glTranslatef(x, y, z); }
+RL_HOT_PATH void rlTranslatef(float x, float y, float z) { glTranslatef(x, y, z); }
 void rlRotatef(float angle, float x, float y, float z) { glRotatef(angle, x, y, z); }
 void rlScalef(float x, float y, float z) { glScalef(x, y, z); }
 void rlMultMatrixf(const float *matf) { glMultMatrixf(matf); }
@@ -1425,7 +1430,7 @@ double rlGetCullDistanceFar(void)
 #if defined(GRAPHICS_API_OPENGL_11)
 // Fallback to OpenGL 1.1 function calls
 //---------------------------------------
-void rlBegin(int mode)
+RL_HOT_PATH void rlBegin(int mode)
 {
     switch (mode)
     {
@@ -1436,15 +1441,15 @@ void rlBegin(int mode)
     }
 }
 
-void rlEnd(void) { glEnd(); }
-void rlVertex2i(int x, int y) { glVertex2i(x, y); }
-void rlVertex2f(float x, float y) { glVertex2f(x, y); }
-void rlVertex3f(float x, float y, float z) { glVertex3f(x, y, z); }
-void rlTexCoord2f(float x, float y) { glTexCoord2f(x, y); }
-void rlNormal3f(float x, float y, float z) { glNormal3f(x, y, z); }
-void rlColor4ub(unsigned char r, unsigned char g, unsigned char b, unsigned char a) { glColor4ub(r, g, b, a); }
-void rlColor3f(float x, float y, float z) { glColor3f(x, y, z); }
-void rlColor4f(float x, float y, float z, float w) { glColor4f(x, y, z, w); }
+RL_HOT_PATH void rlEnd(void) { glEnd(); }
+RL_HOT_PATH void rlVertex2i(int x, int y) { glVertex2i(x, y); }
+RL_HOT_PATH void rlVertex2f(float x, float y) { glVertex2f(x, y); }
+RL_HOT_PATH void rlVertex3f(float x, float y, float z) { glVertex3f(x, y, z); }
+RL_HOT_PATH void rlTexCoord2f(float x, float y) { glTexCoord2f(x, y); }
+RL_HOT_PATH void rlNormal3f(float x, float y, float z) { glNormal3f(x, y, z); }
+RL_HOT_PATH void rlColor4ub(unsigned char r, unsigned char g, unsigned char b, unsigned char a) { glColor4ub(r, g, b, a); }
+RL_HOT_PATH void rlColor3f(float x, float y, float z) { glColor3f(x, y, z); }
+RL_HOT_PATH void rlColor4f(float x, float y, float z, float w) { glColor4f(x, y, z, w); }
 #endif
 #if defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2)
 // Initialize drawing mode (how to organize vertex)
@@ -1634,7 +1639,7 @@ void rlColor3f(float x, float y, float z)
 //--------------------------------------------------------------------------------------
 
 // Set current texture to use
-void rlSetTexture(unsigned int id)
+RL_HOT_PATH void rlSetTexture(unsigned int id)
 {
     if (id == 0)
     {
@@ -1698,7 +1703,7 @@ void rlActiveTextureSlot(int slot)
 }
 
 // Enable texture
-void rlEnableTexture(unsigned int id)
+RL_HOT_PATH void rlEnableTexture(unsigned int id)
 {
 #if defined(GRAPHICS_API_OPENGL_11)
     glEnable(GL_TEXTURE_2D);
@@ -1707,7 +1712,7 @@ void rlEnableTexture(unsigned int id)
 }
 
 // Disable texture
-void rlDisableTexture(void)
+RL_HOT_PATH void rlDisableTexture(void)
 {
 #if defined(GRAPHICS_API_OPENGL_11)
     glDisable(GL_TEXTURE_2D);
@@ -3200,7 +3205,7 @@ void rlDrawRenderBatchActive(void)
 
 // Check internal buffer overflow for a given number of vertex
 // and force a rlRenderBatch draw call if required
-bool rlCheckRenderBatchLimit(int vCount)
+RL_HOT_PATH bool rlCheckRenderBatchLimit(int vCount)
 {
     bool overflow = false;
 

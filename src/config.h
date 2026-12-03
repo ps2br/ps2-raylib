@@ -379,4 +379,14 @@
     #define TRACELOG(level, ...) (void)0
 #endif
 
+// Functions run for every primitive (text glyphs, sprites, rectangles, cubes)
+// PS2: grouped in one section after the rest of the code, contiguous with the
+// ps2-gl ones, so they can't evict each other from the 16 KB 2-way instruction
+// cache of the EE whatever the layout of the game code
+#if defined(PLATFORM_PLAYSTATION2)
+    #define RL_HOT_PATH __attribute__((section(".text.hot.raylib")))
+#else
+    #define RL_HOT_PATH
+#endif
+
 #endif // CONFIG_H
