@@ -131,15 +131,20 @@ int main(void)
             }
             DrawTextureRec(target.texture, source, (Vector2){ (float)(3*pw), (float)ph }, WHITE);
 
+            // TVs crop the screen edges (overscan): labels kept inside the safe area
+            const int safeX = 16, safeY = 24;
             for (int i = 0; i < 7; i++)
             {
                 const char *label = (i == 3)? TextFormat("pixelizer %i", (int)pixelSize) : panels[i].name;
-                DrawText(TextFormat("%s %.2f ms", label, panelMs[i]), (i%4)*pw + 6, (i/4)*ph + 6, 10, RAYWHITE);
+                const char *text = TextFormat("%s %.2f ms", label, panelMs[i]);
+                int lx = (i%4 == 0)? safeX : (i%4)*pw + 6, ly = (i < 4)? safeY : ph + 6;
+                if (i < 4) DrawRectangle(lx - 2, ly - 1, MeasureText(text, 10) + 4, 12, Fade(BLACK, 0.6f)); // over the scene
+                DrawText(text, lx, ly, 10, RAYWHITE);
             }
             DrawText(TextFormat("render texture %.2f ms", panelMs[7]), 3*pw + 6, ph + 6, 10, RAYWHITE);
             DrawText(TextFormat("frame (EE) %.2f ms", frameMs), width - 200, height - 20, 10, GREEN);
             DrawFPS(width - 90, height - 20);
-            for (int i = 0; i < 5; i++) DrawText(fxLog[i], 6, height - 64 + i*11, 10, YELLOW);
+            for (int i = 0; i < 5; i++) DrawText(fxLog[i], safeX, height - 64 + i*11, 10, YELLOW);
             frameTime += GetTime() - frameStart;
             if (++timedFrames == 30)
             {
