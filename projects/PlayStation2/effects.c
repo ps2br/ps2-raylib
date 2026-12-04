@@ -69,9 +69,16 @@ int main(void)
 
     float time = 0.0f;
 
+    // EE time of each panel (the effect is applied at EndShaderMode) and of the frame,
+    // averaged over 30 frames, drawn on screen: real hardware has no console
+    double panelTime[8] = { 0 }, frameTime = 0.0;
+    float panelMs[8] = { 0 }, frameMs = 0.0f;
+    int timedFrames = 0;
+
     while (!WindowShouldClose())
     {
         time += GetFrameTime();
+        double frameStart = GetTime();
         if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_UP) && (pixelSize < 16.0f)) pixelSize += 1.0f;
         if (IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_DOWN) && (pixelSize > 2.0f)) pixelSize -= 1.0f;
         SetShaderValue(pixelizer, pixelSizeLoc[0], &pixelSize, SHADER_UNIFORM_FLOAT);
@@ -82,12 +89,14 @@ int main(void)
         EndTextureMode();
 
         // Grayscale inside a render texture, then drawn as the last panel
+        double t0 = GetTime();
         BeginTextureMode(target);
             ClearBackground(BLACK);
             BeginShaderMode(grayscale);
                 DrawTextureRec(scene.texture, source, (Vector2){ 0, 0 }, WHITE);
             EndShaderMode();
         EndTextureMode();
+        panelTime[7] += GetTime() - t0;
 
         BeginDrawing();
             ClearBackground(BLACK);
@@ -95,19 +104,30 @@ int main(void)
             for (int i = 0; i < 7; i++)
             {
                 Vector2 position = { (float)((i%4)*pw), (float)((i/4)*ph) };
+                double start = GetTime();
                 if (panels[i].shader != NULL) BeginShaderMode(*panels[i].shader);
                 DrawTextureRec(scene.texture, source, position, WHITE);
                 if (panels[i].shader != NULL) EndShaderMode();
+                panelTime[i] += GetTime() - start;
             }
             DrawTextureRec(target.texture, source, (Vector2){ (float)(3*pw), (float)ph }, WHITE);
 
             for (int i = 0; i < 7; i++)
             {
                 const char *label = (i == 3)? TextFormat("pixelizer %i", (int)pixelSize) : panels[i].name;
-                DrawText(label, (i%4)*pw + 6, (i/4)*ph + 6, 10, RAYWHITE);
+                DrawText(TextFormat("%s %.2f ms", label, panelMs[i]), (i%4)*pw + 6, (i/4)*ph + 6, 10, RAYWHITE);
             }
-            DrawText("render texture", 3*pw + 6, ph + 6, 10, RAYWHITE);
+            DrawText(TextFormat("render texture %.2f ms", panelMs[7]), 3*pw + 6, ph + 6, 10, RAYWHITE);
+            DrawText(TextFormat("frame (EE) %.2f ms", frameMs), width - 200, height - 20, 10, GREEN);
             DrawFPS(width - 90, height - 20);
+            frameTime += GetTime() - frameStart;
+            if (++timedFrames == 30)
+            {
+                for (int i = 0; i < 8; i++) { panelMs[i] = (float)(panelTime[i]*1000.0/30); panelTime[i] = 0.0; }
+                frameMs = (float)(frameTime*1000.0/30);
+                frameTime = 0.0;
+                timedFrames = 0;
+            }
         EndDrawing();
     }
 
