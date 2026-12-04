@@ -27,6 +27,11 @@ target_link_libraries(raylib_ps2_effects PRIVATE raylib -ldebug)
 set_target_properties(raylib_ps2_effects PROPERTIES SUFFIX ".elf")
 add_dependencies(raylib_ps2_effects raylib_ps2)
 
+# examples/core/core_3d_camera_fps.c with a gamepad
+add_executable(raylib_ps2_camera_fps camera_fps.c)
+target_link_libraries(raylib_ps2_camera_fps PRIVATE raylib -ldebug)
+set_target_properties(raylib_ps2_camera_fps PROPERTIES SUFFIX ".elf")
+
 # Files are loaded relative to the ELF location (mass:/..., host:, cdrom0:...)
 add_custom_command(TARGET raylib_ps2 POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory

@@ -51,6 +51,11 @@ The EE kernel does not time slice threads of the same priority: `InitAudioDevice
 moves the calling thread from priority 1 to 2 and the audio thread runs at 1.
 It spends most of its time blocked waiting for room in the audsrv buffer.
 
+## 3D camera FPS example
+`raylib_ps2_camera_fps.elf` (`camera_fps.c`) is `examples/core/core_3d_camera_fps.c` at
+640x448 with a DualShock 2 added to the keyboard and mouse: left stick or D-pad moves,
+right stick looks around, X jumps, R1/L1 crouches. It runs at 60 FPS on PCSX2.
+
 ## Benchmark
 `raylib_ps2_bench.elf` (`benchmark.c`) runs a few scenes with a fixed load and prints
 `BENCH` lines with the FPS and the EE time per frame (update + drawing until every
