@@ -286,6 +286,10 @@ static unsigned int rlPs2GetTarget(int index, int width, int height)
     target->width = width;
     target->height = height;
 
+    // Logged: a target made again every frame (size changing) costs VRAM moves and time
+    static int created = 0;
+    if (created < 24) TRACELOG(RL_LOG_INFO, "SHADER: PS2 effect target %i: %ix%i (%i)", index, width, height, ++created);
+
     return target->fbo;
 }
 
@@ -372,7 +376,12 @@ static void rlPs2ApplyColorTables(unsigned int fbo, int width, int height, unsig
     int sh = (h < RLPS2_STRIP_HEIGHT)? h : RLPS2_STRIP_HEIGHT;
     unsigned int a = rlPs2GetTarget(RLPS2_TARGET_COLOR, w, sh);
     unsigned int b = (a != 0)? rlPs2GetTarget(RLPS2_TARGET_COLOR + 1, w, sh) : 0;
-    if (b == 0) return;
+    static int failures = 0;
+    if (b == 0)
+    {
+        if (failures++ < 24) TRACELOG(RL_LOG_WARNING, "SHADER: PS2 color effect skipped: no %ix%i target", w, sh);
+        return;
+    }
     unsigned int ta = rlPs2Fx.targets[RLPS2_TARGET_COLOR].tex, tb = rlPs2Fx.targets[RLPS2_TARGET_COLOR + 1].tex;
 
     rlPs2SetFilter(ta, GL_NEAREST);
@@ -393,7 +402,12 @@ static void rlPs2ApplyColorTables(unsigned int fbo, int width, int height, unsig
         {
             glBindTexture(GL_TEXTURE_2D, source);
             glDrawChannelLutPS2(x, y + row, w, rh, 0, 0);
-            if (glGetError() != GL_NO_ERROR) copy = true;
+            if (glGetError() != GL_NO_ERROR)
+            {
+                static int copies = 0;
+                if (copies++ < 8) TRACELOG(RL_LOG_INFO, "SHADER: PS2 color effect source copied first (row %i)", row);
+                copy = true;
+            }
         }
         if (copy)
         {
@@ -401,7 +415,11 @@ static void rlPs2ApplyColorTables(unsigned int fbo, int width, int height, unsig
             glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, a);
             glBindTexture(GL_TEXTURE_2D, tb);
             glDrawChannelLutPS2(0, 0, w, rh, 0, 0);
-            if (glGetError() != GL_NO_ERROR) return;
+            if (glGetError() != GL_NO_ERROR)
+            {
+                if (failures++ < 24) TRACELOG(RL_LOG_WARNING, "SHADER: PS2 color effect failed at row %i", row);
+                return;
+            }
         }
 
         unsigned int result = ta;
@@ -410,7 +428,9 @@ static void rlPs2ApplyColorTables(unsigned int fbo, int width, int height, unsig
             rlPs2SetTables(second);
             glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, b);
             glBindTexture(GL_TEXTURE_2D, ta);
+            glGetError();
             glDrawChannelLutPS2(0, 0, w, rh, 0, 0);
+            if ((glGetError() != GL_NO_ERROR) && (failures++ < 24)) TRACELOG(RL_LOG_WARNING, "SHADER: PS2 color effect second pass failed at row %i", row);
             result = tb;
         }
 

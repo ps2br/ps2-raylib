@@ -14,6 +14,9 @@
 
 #include "raylib.h"
 
+#include <stdio.h>      // Required for: printf(), vsnprintf()
+#include <string.h>     // Required for: strncmp(), memcpy()
+
 #include <math.h>
 
 #if defined(PLATFORM_PLAYSTATION2) || defined(__ps2sdk__)
@@ -41,8 +44,24 @@ static void DrawScene(float time)
     DrawText("raylib", 105, 100, 10, SKYBLUE);
 }
 
+// Last effect log lines (targets made, failures), drawn on screen: real hardware has no console
+static char fxLog[5][72] = { 0 };
+static void FxTraceLog(int logLevel, const char *text, va_list args)
+{
+    char line[128];
+    vsnprintf(line, sizeof(line), text, args);
+    printf("%s\n", line);
+    if ((strncmp(line, "SHADER: PS2 effect target", 25) == 0) || (strncmp(line, "SHADER: PS2 color", 17) == 0) ||
+        (strncmp(line, "SHADER: Not enough", 18) == 0))
+    {
+        for (int i = 0; i < 4; i++) memcpy(fxLog[i], fxLog[i + 1], sizeof(fxLog[i]));
+        snprintf(fxLog[4], sizeof(fxLog[4]), "%s", line);
+    }
+}
+
 int main(void)
 {
+    SetTraceLogCallback(FxTraceLog);
     InitWindow(640, 448, "raylib [ps2] shaders as screen effects");
     SetTargetFPS(60);
 
@@ -120,6 +139,7 @@ int main(void)
             DrawText(TextFormat("render texture %.2f ms", panelMs[7]), 3*pw + 6, ph + 6, 10, RAYWHITE);
             DrawText(TextFormat("frame (EE) %.2f ms", frameMs), width - 200, height - 20, 10, GREEN);
             DrawFPS(width - 90, height - 20);
+            for (int i = 0; i < 5; i++) DrawText(fxLog[i], 6, height - 64 + i*11, 10, YELLOW);
             frameTime += GetTime() - frameStart;
             if (++timedFrames == 30)
             {
