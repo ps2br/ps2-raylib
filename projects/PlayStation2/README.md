@@ -57,7 +57,9 @@ It spends most of its time blocked waiting for room in the audsrv buffer.
 primitive is a GS command). The results stay on screen at the end, so they can be read
 on a console without ps2link. The CI runs it on PCSX2 and puts a table in the run summary.
 
-Scenes: 1000 sprites, 150 cubes, 40 lines of text, and an OGG and an MP3 music stream
+Scenes: 1000 sprites, 150 cubes, 40 lines of text, `gs_fill` (48 translucent full
+screen layers between 1000 sprites: GS work while the EE writes, see the ps2-gl
+queue kick in its DEVELOPMENT.md), and an OGG and an MP3 music stream
 (44.1 kHz stereo 128 kbps, `resources/music.*`). For the music scenes, `cpu` includes
 the decoding done by `UpdateMusicStream()` and `audio` is the time of the audio thread
 (mixing + resampling to 48 kHz) per frame.

@@ -24,12 +24,13 @@
 
 #define SCENE_SECONDS   5.0
 
-typedef enum { SCENE_SPRITES = 0, SCENE_CUBES, SCENE_TEXT, SCENE_MUSIC_OGG, SCENE_MUSIC_MP3, SCENE_COUNT } Scene;
+typedef enum { SCENE_SPRITES = 0, SCENE_CUBES, SCENE_TEXT, SCENE_GS_FILL, SCENE_MUSIC_OGG, SCENE_MUSIC_MP3, SCENE_COUNT } Scene;
 
-static const char *sceneNames[SCENE_COUNT] = { "sprites_2d", "cubes_3d", "text", "music_ogg", "music_mp3" };
+static const char *sceneNames[SCENE_COUNT] = { "sprites_2d", "cubes_3d", "text", "gs_fill", "music_ogg", "music_mp3" };
+// gs_fill: translucent full screen layers (GS work) between 1000 sprites (EE work)
 // music: number of streams playing (44.1 kHz stereo 128 kbps)
-static const int sceneLoads[SCENE_COUNT] = { 1000, 150, 40, 1, 1 };
-static const char *sceneMusic[SCENE_COUNT] = { NULL, NULL, NULL, "resources/music.ogg", "resources/music.mp3" };
+static const int sceneLoads[SCENE_COUNT] = { 1000, 150, 40, 48, 1, 1 };
+static const char *sceneMusic[SCENE_COUNT] = { NULL, NULL, NULL, NULL, "resources/music.ogg", "resources/music.mp3" };
 
 // EE cycles spent by the audio thread mixing (raudio_playstation2.c)
 extern unsigned long long ps2AudioThreadBusyCycles;
@@ -81,6 +82,22 @@ static void DrawScene(Scene scene, int load, Texture2D sprite, Camera3D camera, 
             // load lines of text with the default font
             for (int i = 0; i < load; i++)
                 DrawText("The quick brown fox jumps over the lazy dog", 10, 10 + (i%40)*11, 10, DARKGRAY);
+        } break;
+        case SCENE_GS_FILL:
+        {
+            // load x full screen layers at 5% (blended: the GS reads and writes every
+            // pixel), 1000 sprites spread between them. The GS can draw the first
+            // layers while the EE still writes the next sprites
+            for (int i = 0; i < load; i++)
+            {
+                DrawRectangle(0, 0, 640, 448, Fade((i%2)? SKYBLUE : ORANGE, 0.05f));
+                for (int k = i*1000/load; k < (i + 1)*1000/load; k++)
+                {
+                    float x = (float)((k*37)%600) + 10.0f*FastSin(t + k);
+                    float y = (float)((k*53)%400) + 10.0f*FastCos(t + k);
+                    DrawTexture(sprite, (int)x, (int)y, WHITE);
+                }
+            }
         } break;
         case SCENE_MUSIC_OGG:
         case SCENE_MUSIC_MP3:
@@ -202,9 +219,9 @@ int main(void)
 
             for (int i = 0; i < scenesDone; i++)
             {
-                int y = 130 + i*36;
+                int y = 125 + i*32;
                 // green: the frame fits in 16.6 ms (60 fps NTSC), red: it doesn't
-                Color c = ((resultCpuAvg[i] + resultAudio[i]) < 16.6f)? DARKGREEN : RED;
+                Color c = (((resultCpuAvg[i] + resultAudio[i]) < 16.6f) && (resultFps[i] > 59.0f))? DARKGREEN : RED;
                 DrawText(sceneNames[i], 30, y, 20, BLACK);
                 DrawText(TextFormat("%i", sceneLoads[i]), 180, y, 20, BLACK);
                 DrawText(TextFormat("%.1f", resultFps[i]), 260, y, 20, c);
