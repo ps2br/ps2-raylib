@@ -3286,6 +3286,8 @@ void rlDrawRenderBatchActive(void)
 {
 #if defined(GRAPHICS_API_OPENGL_33) || defined(GRAPHICS_API_OPENGL_ES2)
     rlDrawRenderBatch(RLGL.currentBatch);    // NOTE: Stereo rendering is checked inside
+#elif defined(RLGL_PS2_BLEND)
+    glFlush();      // PS2: ps2-gl batches the quads in a row (text, sprites), drawn now
 #endif
 }
 
