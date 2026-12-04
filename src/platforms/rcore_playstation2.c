@@ -73,6 +73,9 @@ typedef struct {
     bool analogRequested[PS2_MAX_PADS]; // DualShock mode already requested for the port
     bool keyboardReady;                 // ps2kbd loaded (USB keyboard)
     bool mouseReady;                    // ps2mouse loaded (USB mouse)
+    bool mouseWideAxes;                 // Mouse sending 16-bit axes (report protocol), see PollMouse()
+    int mouseWideHits;                  // Reads that looked like 16-bit axes
+    int mouseRawLogs;                   // Raw reads logged (first moves, for diagnosis)
 } PlatformData;
 
 //----------------------------------------------------------------------------------
@@ -765,7 +768,7 @@ static void PatchMouseDriver(void)
     {
         memcpy(&words[found], patch, sizeof(patch));
         FlushCache(0);
-        TRACELOG(LOG_INFO, "MOUSE: Driver patched (boot protocol, keeps reading after USB errors)");
+        TRACELOG(LOG_INFO, "MOUSE: Driver patched (boot protocol, USB errors)");
     }
     else TRACELOG(LOG_WARNING, "MOUSE: Unknown ps2mouse driver, not patched");
 }
@@ -911,11 +914,37 @@ static void PollMouse(void)
     PS2MouseData data = { 0 };
     if (PS2MouseRead(&data) <= 0) return;
 
+    if (((data.x != 0) || (data.y != 0) || (data.wheel != 0)) && (platform.mouseRawLogs < 12))
+    {
+        platform.mouseRawLogs++;
+        TRACELOG(LOG_INFO, "MOUSE: raw x %i y %i wheel %i", (int)data.x, (int)data.y, (int)data.wheel);
+    }
+
+    // A mouse left in the report protocol with 16-bit axes (buttons, x low, x high, y low,
+    // y high) is read by ps2mouse as x = x low, y = x high, wheel = y low: the vertical
+    // movement comes as big wheel values (a wheel gives 1 or 2 per frame) and moving left
+    // gives y -1 per report. ps2mouse asks for the boot protocol (see PatchMouseDriver()),
+    // mice ignoring it are detected here and read as x = x, y = wheel (no wheel)
+    int dx = (int)data.x, dy = (int)data.y, wheel = (int)data.wheel;
+    if (!platform.mouseWideAxes && ((wheel >= 6) || (wheel <= -6)))
+    {
+        if (++platform.mouseWideHits >= 2)
+        {
+            platform.mouseWideAxes = true;
+            TRACELOG(LOG_INFO, "MOUSE: 16-bit axes detected (y read from the wheel byte)");
+        }
+    }
+    if (platform.mouseWideAxes)
+    {
+        dy = wheel;
+        wheel = 0;
+    }
+
     if (!CORE.Input.Mouse.cursorLocked)
     {
         Vector2 *position = &CORE.Input.Mouse.currentPosition;
-        position->x += (float)data.x;
-        position->y += (float)data.y;
+        position->x += (float)dx;
+        position->y += (float)dy;
         if (position->x < 0.0f) position->x = 0.0f;
         if (position->y < 0.0f) position->y = 0.0f;
         if (position->x > (float)(CORE.Window.screen.width - 1)) position->x = (float)(CORE.Window.screen.width - 1);
@@ -924,12 +953,12 @@ static void PollMouse(void)
     else
     {
         // Disabled cursor: the position keeps moving (relative mode, e.g. 3D cameras)
-        CORE.Input.Mouse.currentPosition.x += (float)data.x;
-        CORE.Input.Mouse.currentPosition.y += (float)data.y;
+        CORE.Input.Mouse.currentPosition.x += (float)dx;
+        CORE.Input.Mouse.currentPosition.y += (float)dy;
     }
 
     CORE.Input.Mouse.currentButtonState[MOUSE_BUTTON_LEFT] = (data.buttons & PS2MOUSE_BTN1)? 1 : 0;
     CORE.Input.Mouse.currentButtonState[MOUSE_BUTTON_RIGHT] = (data.buttons & PS2MOUSE_BTN2)? 1 : 0;
     CORE.Input.Mouse.currentButtonState[MOUSE_BUTTON_MIDDLE] = (data.buttons & PS2MOUSE_BTN3)? 1 : 0;
-    CORE.Input.Mouse.currentWheelMove.y = (float)data.wheel;
+    CORE.Input.Mouse.currentWheelMove.y = (float)wheel;
 }

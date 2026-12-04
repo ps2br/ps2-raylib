@@ -153,6 +153,9 @@ USB keyboards and mice work through the PS2SDK `ps2kbd`/`ps2mouse` drivers (load
   and then stopped), and it read the 4 bytes of the boot report without asking the mouse for the
   boot protocol (mice with 16-bit axes moved only horizontally). The mouse is set to the boot
   protocol: the wheel works only on mice that still send it in that protocol
+- Mice that stay in the report protocol with 16-bit axes are detected (vertical moves read as big
+  wheel values) and read as x, y without wheel. The sample shows the keyboard and mouse log lines
+  (the first raw mouse reads included) at the bottom of the screen
 - PCSX2: set USB port 1/2 to "HID Keyboard"/"HID Mouse". Space is a PCSX2 hotkey (pause) by default
 
 ## Status

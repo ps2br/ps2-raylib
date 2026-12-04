@@ -6,6 +6,9 @@
 
 #include "raylib.h"
 
+#include <stdio.h>     // Required for: printf(), vsnprintf()
+#include <string.h>    // Required for: strncmp(), memcpy()
+
 #include <math.h>
 #include <stdlib.h>
 
@@ -29,8 +32,24 @@ static Sound LoadToneSound(float frequency, float seconds)
     return sound;
 }
 
+// Last log lines about the keyboard and mouse, drawn on screen: real hardware has no console
+static char usbLog[6][64] = { 0 };
+static void UsbTraceLog(int logLevel, const char *text, va_list args)
+{
+    char line[128];
+    vsnprintf(line, sizeof(line), text, args);
+    printf("%s\n", line);
+    if ((strncmp(line, "MOUSE", 5) == 0) || (strncmp(line, "KEYBOARD", 8) == 0))
+    {
+        for (int i = 0; i < 5; i++) memcpy(usbLog[i], usbLog[i + 1], sizeof(usbLog[i]));
+        snprintf(usbLog[5], sizeof(usbLog[5]), "%s", line);
+    }
+}
+
 int main(void)
 {
+    SetTraceLogCallback(UsbTraceLog);
+
     // NOTE: the video mode is chosen by gsKit, the size is only a hint
     InitWindow(640, 448, "raylib [ps2] example");
     SetTargetFPS(60);
@@ -144,6 +163,7 @@ int main(void)
 
             DrawText(TextFormat("Keyboard: %s", typed), 20, 190, 20, DARKGRAY);
             DrawText(TextFormat("Mouse: %i, %i", GetMouseX(), GetMouseY()), 20, 215, 20, DARKGRAY);
+            for (int i = 0; i < 6; i++) DrawText(usbLog[i], 230, 360 + i*12, 10, GRAY);
             if (IsKeyDown(KEY_Q)) DrawRectangle(560, 140, 60, 20, (Color){ 255, 90, 0, 255 });
             Vector2 mouse = GetMousePosition();
             DrawCircleLines((int)mouse.x, (int)mouse.y, 6, IsMouseButtonDown(MOUSE_BUTTON_LEFT)? RED : BLACK);
