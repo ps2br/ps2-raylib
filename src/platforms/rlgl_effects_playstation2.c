@@ -374,8 +374,17 @@ static void rlPs2ApplyColorTables(unsigned int fbo, int width, int height, unsig
                                   rlPs2ColorTables first, rlPs2ColorTables second)
 {
     int sh = (h < RLPS2_STRIP_HEIGHT)? h : RLPS2_STRIP_HEIGHT;
-    unsigned int a = rlPs2GetTarget(RLPS2_TARGET_COLOR, w, sh);
-    unsigned int b = (a != 0)? rlPs2GetTarget(RLPS2_TARGET_COLOR + 1, w, sh) : 0;
+    // Strips reused while big enough: panels of other sizes never reallocate VRAM each frame
+    rlPs2Target *ra = &rlPs2Fx.targets[RLPS2_TARGET_COLOR], *rb = &rlPs2Fx.targets[RLPS2_TARGET_COLOR + 1];
+    int tw = (ra->fbo != 0)? ra->width : 0, th = (ra->fbo != 0)? ra->height : 0;
+    if ((rb->fbo == 0) || (rb->width != tw) || (rb->height != th)) tw = th = 0;
+    if ((tw < w) || (th < sh))
+    {
+        tw = (tw > w)? tw : w;
+        th = (th > sh)? th : sh;
+    }
+    unsigned int a = rlPs2GetTarget(RLPS2_TARGET_COLOR, tw, th);
+    unsigned int b = (a != 0)? rlPs2GetTarget(RLPS2_TARGET_COLOR + 1, tw, th) : 0;
     static int failures = 0;
     if (b == 0)
     {
@@ -411,7 +420,7 @@ static void rlPs2ApplyColorTables(unsigned int fbo, int width, int height, unsig
         }
         if (copy)
         {
-            rlPs2Pass(b, w, sh, source, width, height, x, y + row, w, rh, 0, 0, w, rh, 1.0f, false);
+            rlPs2Pass(b, tw, th, source, width, height, x, y + row, w, rh, 0, 0, w, rh, 1.0f, false);
             glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, a);
             glBindTexture(GL_TEXTURE_2D, tb);
             glDrawChannelLutPS2(0, 0, w, rh, 0, 0);
@@ -434,7 +443,7 @@ static void rlPs2ApplyColorTables(unsigned int fbo, int width, int height, unsig
             result = tb;
         }
 
-        rlPs2Pass(fbo, width, height, result, w, sh, 0, 0, w, rh, x, y + row, w, rh, 1.0f, false);
+        rlPs2Pass(fbo, width, height, result, tw, th, 0, 0, w, rh, x, y + row, w, rh, 1.0f, false);
     }
 }
 
